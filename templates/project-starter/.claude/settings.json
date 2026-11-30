@@ -1,0 +1,48 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Edit(.env)",
+      "Edit(.env.*)",
+      "Write(.env)",
+      "Write(.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Edit(Clipping/**)",
+      "Write(Clipping/**)",
+      "Edit(創作庫/**)",
+      "Write(創作庫/**)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(rm -rf /*)"
+    ],
+    "ask": [
+      "Bash(git push*)",
+      "Bash(git reset --hard*)",
+      "Bash(gh repo create*)",
+      "Bash(firebase deploy*)"
+    ],
+    "allow": [
+      "Bash(python scripts/workspace_doctor.py*)",
+      "Bash(python3 scripts/workspace_doctor.py*)",
+      "Bash(python scripts/check_*)",
+      "Bash(python3 scripts/check_*)",
+      "Bash(python -m unittest*)",
+      "Bash(python3 -m unittest*)",
+      "Bash(pytest*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/stop_check.py"
+          }
+        ]
+      }
+    ]
+  }
+}

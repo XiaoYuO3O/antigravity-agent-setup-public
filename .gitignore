@@ -1,0 +1,26 @@
+# Google Drive 系統檔
+desktop.ini
+*.tmp
+~$*
+
+# 敏感資料
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials.*
+
+# AI agent 根目錄本地設定（保留 templates/project-starter/.claude/ 範本供版控）
+/.claude/
+/.codex/
+
+# Python / 測試 / Loop 暫存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.loop_state/
+
+# Node.js
+node_modules/
+package-lock.json
