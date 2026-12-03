@@ -8,6 +8,8 @@ passes clean inputs without false positives:
   - templates/project-starter/scripts/run_loop.py (all stopping conditions & 3 audit files)
   - .agents/skills/15-slides/scripts/check_deck.py
   - templates/kb-vault/check_kb.py
+  - .agents/skills/paper-research/scripts/verify_citations.py
+  - .agents/skills/rdq/scripts/check_rdq.py
   - scripts/workspace_doctor.py
 """
 
@@ -50,6 +52,14 @@ check_deck = _load_module(
     REPO_ROOT / ".agents" / "skills" / "15-slides" / "scripts" / "check_deck.py",
 )
 check_kb = _load_module("check_kb", REPO_ROOT / "templates" / "kb-vault" / "check_kb.py")
+verify_citations = _load_module(
+    "verify_citations",
+    REPO_ROOT / ".agents" / "skills" / "paper-research" / "scripts" / "verify_citations.py",
+)
+check_rdq = _load_module(
+    "check_rdq",
+    REPO_ROOT / ".agents" / "skills" / "rdq" / "scripts" / "check_rdq.py",
+)
 
 
 def _init_temp_git_repo(repo_dir: Path) -> None:
@@ -434,6 +444,188 @@ class TestWorkspaceDoctor(unittest.TestCase):
             self.assertEqual(rep_bad.exit_code, 2)
             self.assertTrue(any("鎖定檔" in b for b in rep_bad.block), rep_bad.block)
             self.assertTrue(any(".env" in b for b in rep_bad.block), rep_bad.block)
+
+
+class TestVerifyCitations(unittest.TestCase):
+    def test_valid_kb_and_deliberate_citation_structure_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            good_kb = root / "good-kb.md"
+            good_kb.write_text(
+                "---\n"
+                'project: "Demo"\n'
+                'updated: "2026-12-03"\n'
+                "source_count: 2\n"
+                "tags: [paper-research, literature-review]\n"
+                "---\n\n"
+                "# Demo 調研\n\n"
+                "## 4. 必讀代表性論文精要卡片\n"
+                "### [1] Lost in the Middle（2024）\n"
+                "- **出處**：https://arxiv.org/abs/2307.03172\n"
+                "- **核心方法與數據**：20 份文件 QA 測試下降逾 20%（Section 3.2, p.4）；顯存需求：原文未載。\n\n"
+                "### [2] Survey on Long Context（2025）\n"
+                "- **出處**：https://doi.org/10.1145/1234567\n"
+                "- **核心方法與數據**：比較長文檢索限制（Table 2）。\n\n"
+                "## 5. Survey 綜述與限制／反例提醒\n"
+                "- 見 [2] 指出長文檢索的算力門檻。\n\n"
+                "## 7. 參考文獻清單\n"
+                "- [1] Liu et al. (2024). Lost in the Middle. https://arxiv.org/abs/2307.03172\n"
+                "- [2] Chen et al. (2025). Survey. https://doi.org/10.1145/1234567\n",
+                encoding="utf-8",
+            )
+            defects, stats = verify_citations.verify_file(good_kb)
+            self.assertEqual(defects, [], defects)
+            self.assertEqual(stats["refs"], 2)
+            self.assertEqual(stats["cards_checked"], 2)
+
+            # Verify --json CLI output on PASS
+            proc_ok = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / ".agents" / "skills" / "paper-research" / "scripts" / "verify_citations.py"),
+                    str(good_kb),
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
+            payload_ok = json.loads(proc_ok.stdout)
+            self.assertEqual(payload_ok["status"], "PASS")
+            self.assertEqual(payload_ok["defect_count"], 0)
+
+            # Deliberate errors: fake URL, orphan cite [9], TBD, missing Survey section, card missing page/section evidence
+            bad_kb = root / "bad-kb.md"
+            bad_kb.write_text(
+                "---\n"
+                'project: "Demo"\n'
+                'updated: "2026-12-03"\n'
+                "source_count: 1\n"
+                "tags: [paper-research, literature-review]\n"
+                "---\n\n"
+                "# Demo 壞範例\n\n"
+                "## 4. 必讀代表性論文精要卡片\n"
+                "### [1] Fake Paper（2025）\n"
+                "- **出處**：https://example.com/fake\n"
+                "- **核心方法與數據**：效果非常好，參考 [9]，細節 TBD。\n\n"
+                "## 7. 參考文獻清單\n"
+                "- [1] Fake Paper. https://example.com/fake\n",
+                encoding="utf-8",
+            )
+            bad_defects, _ = verify_citations.verify_file(bad_kb)
+            self.assertTrue(any("假網址" in d for d in bad_defects), bad_defects)
+            self.assertTrue(any("孤兒引用編號 [9]" in d for d in bad_defects), bad_defects)
+            self.assertTrue(any("TBD" in d for d in bad_defects), bad_defects)
+            self.assertTrue(any("Survey／綜述／限制與反例" in d for d in bad_defects), bad_defects)
+            self.assertTrue(any("缺少頁碼／章節／圖表證據線索" in d for d in bad_defects), bad_defects)
+
+            # Verify --json CLI output on FAIL returns exit code 1
+            proc_bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / ".agents" / "skills" / "paper-research" / "scripts" / "verify_citations.py"),
+                    str(bad_kb),
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc_bad.returncode, 1)
+            payload_bad = json.loads(proc_bad.stdout)
+            self.assertEqual(payload_bad["status"], "FAIL")
+            self.assertGreaterEqual(payload_bad["defect_count"], 5)
+
+
+class TestCheckRdq(unittest.TestCase):
+    def test_valid_spec_rubric_and_deliberate_vague_or_draft_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            good_spec = root / "需求.md"
+            good_spec.write_text(
+                "---\n"
+                "rdq_version: 2\n"
+                "domain: dev\n"
+                "project_scale: lightweight\n"
+                "status: draft\n"
+                "---\n\n"
+                "# RDQ 需求規格：班級抽籤工具\n\n"
+                "## 一句話任務\n"
+                "為導師打造單檔 HTML 班級座號抽籤網頁。\n\n"
+                "## ❓ 假設\n"
+                "- 預設座號 1–35 號\n\n"
+                "## ❌ 排除項\n"
+                "- 不串接雲端資料庫、不收學生真實姓名\n\n"
+                "## 📋 一段式需求規格\n"
+                "產出 **單檔 HTML** 抽籤工具，僅輸入 **班級與座號範圍**，支援防重複抽出與重置。\n",
+                encoding="utf-8",
+            )
+            good_rubric = root / "rubric.md"
+            good_rubric.write_text(
+                "# 驗收條件表（凍結版）\n\n"
+                "> 規則：禁用良好、美觀等模糊詞。\n\n"
+                "## 一、硬檢核（Deterministic）\n"
+                "- [ ] **H1**：執行 `python3 scripts/workspace_doctor.py --offline` 回傳 Exit Code `0`。\n"
+                "- [ ] **H2**：程式碼內不含學生姓名輸入欄位。\n",
+                encoding="utf-8",
+            )
+
+            # Draft passes default check, but fails --require-confirmed gate
+            d_spec_ok, _ = check_rdq.check_spec_file(good_spec, require_confirmed=False)
+            self.assertEqual(d_spec_ok, [], d_spec_ok)
+            d_spec_gate, _ = check_rdq.check_spec_file(good_spec, require_confirmed=True)
+            self.assertTrue(any("硬停點阻擋" in d for d in d_spec_gate), d_spec_gate)
+
+            d_rubric_ok, _ = check_rdq.check_rubric_file(good_rubric)
+            self.assertEqual(d_rubric_ok, [], d_rubric_ok)
+
+            # Real repo rubric.md must also pass without false positives
+            d_repo_rubric, _ = check_rdq.check_rubric_file(REPO_ROOT / "rubric.md")
+            self.assertEqual(d_repo_rubric, [], d_repo_rubric)
+
+            # Deliberate errors: bad scale, TBD, vague adjectives 美觀/良好, missing freeze & hard check
+            bad_spec = root / "bad-spec.md"
+            bad_spec.write_text(
+                "---\n"
+                "domain: unknown\n"
+                "project_scale: huge\n"
+                "status: pending\n"
+                "---\n\n"
+                "# 壞規格\n"
+                "## 一句話任務\n"
+                "功能 TBD，細節如上所述。\n",
+                encoding="utf-8",
+            )
+            bad_rubric = root / "bad-rubric.md"
+            bad_rubric.write_text(
+                "# 驗收清單\n\n"
+                "- [ ] 介面美觀、體驗流暢且效能良好。\n",
+                encoding="utf-8",
+            )
+            proc_bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / ".agents" / "skills" / "rdq" / "scripts" / "check_rdq.py"),
+                    "--spec",
+                    str(bad_spec),
+                    "--rubric",
+                    str(bad_rubric),
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc_bad.returncode, 1)
+            payload = json.loads(proc_bad.stdout)
+            self.assertEqual(payload["status"], "FAIL")
+            joined = "\n".join(payload["defects"])
+            self.assertIn("domain", joined)
+            self.assertIn("project_scale", joined)
+            self.assertIn("TBD", joined)
+            self.assertIn("如上所述", joined)
+            self.assertIn("美觀", joined)
+            self.assertIn("流暢", joined)
+            self.assertIn("良好", joined)
+            self.assertIn("凍結", joined)
 
 
 if __name__ == "__main__":

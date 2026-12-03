@@ -86,13 +86,19 @@ description: >-
      - 雲端備份（若有掛載）：Windows `g:\我的雲端硬碟\Ai agent\.agents\skills\` ／ macOS 自動偵測 `~/Library/CloudStorage/GoogleDrive-*/My Drive/Ai agent/.agents/skills/`
   2. 若存在 `scripts/check_skills.py`，執行 `python scripts/check_skills.py --check-sync --check-global-rules` 確認雜湊 100% 一致。
   3. 同步 `chezmoi`（若有啟用）：僅針對變更的可攜式規則檔與自訂技能執行 `chezmoi add`（**嚴禁納入 `~/.claude/skills/synced`、`~/.claude.json`、token、session、cache、`.env`**），至 `~/.local/share/chezmoi` 檢查 `git status`，執行 `git add -A`、`git commit` 與 `git push` 至使用者的 `dotfiles` 遠端庫（遇衝突嚴禁 `--force`）。
+- **雲端 VM／無掛載環境優雅降級**：若執行於未掛載 Google Drive 或無本機技能目錄／`chezmoi` 的遠端 VM，跳過雲端駕駛艙與五處同步，但**必須將「回本機（Mac/Windows）後需補跑之指令（`git pull --ff-only`、`sync_skills.py --apply`、`check_skills.py --all` 與補記駕駛艙）」明確寫入 `handoff.md` 的 `🧪 未驗證項目` 與 `🎯 下次開工建議下一步`**。
+- **公開鏡像選配提醒**：若專案存在 `scripts/publish_public_mirror.py` 且本次有技能或範本更新，僅於收工回報提醒使用者確認後可執行 `--dry-run` / `--apply`，**絕不未經確認自動公開推送**。
 - 若本次未改動任何全域規則或技能，直接跳過本步驟。
 
 ### 7. 最終驗證與收工回報
 - 執行 `git status -sb`（專案倉庫與有異動的 `chezmoi`）與 `workspace_doctor.py`（若有），確認無未提交、無未推送、無阻擋項。
+- **收尾防呆自檢（必做）**：
+  - [ ] 所有宣告「已完成」的項目皆已通過對應硬檢核程式或實測（無跳過檢核口頭結案）。
+  - [ ] 未提交任何 `.env`、API Key、Token、Cookie、私密錄音或未去識別化學生姓名，亦未執行 `git push --force`。
+  - [ ] 若於雲端 VM 收工，已在 `handoff.md` 留下回本機補同步指令，避免跨機斷層。
 - 以繁體中文簡潔回報：
   1. **檢核程式／測試執行結果**（附指令與 PASS/FAIL 狀態）
   2. **今日完成、失敗待修、外部受阻與未驗證摘要**（已寫入 `handoff.md` 與 Obsidian 駕駛艙）
   3. **專案倉庫 Commit 編號與 `git push` 狀態**
   4. **Obsidian 駕駛艙與 `chezmoi`（`dotfiles`）同步狀態**
-  5. **下次開工接續點**（及若有觸發規則沉澱提醒時一併列出）
+  5. **下次開工接續點**（及若有觸發規則沉澱或公開鏡像提醒時一併列出）

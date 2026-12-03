@@ -60,7 +60,7 @@ description: >-
    - **五層工程檔案存在性盤點（只讀索引／確認是否存在，不盲目塞爆視窗）**：
      - 檢查是否存在 `rubric.md`、`specs/需求.md`、`specs/規格.md`、`.claude/settings.json`、`.claude/hooks/`、`scripts/check_*.py`。
      - 若主規則檔超過 **200 行**，於摘要溫和提醒可用 `weekly-harness-review` 瘦身。
-2. **Obsidian 專案駕駛艙（優先雲端跨機同步版）**：
+2. **Obsidian 專案駕駛艙（優先雲端跨機同步版，含雲端 VM 優雅降級）**：
    - 依全域規則檔所載路徑定位 Vault（未指定時依序自動偵測）：
      1. **雲端跨機同步 Vault（優先）**：
         - macOS：自動偵測 `~/Library/CloudStorage/GoogleDrive-*/My Drive/Ai agent/Obsidian Vault`
@@ -69,6 +69,9 @@ description: >-
         - macOS：`~/Documents/Obsidian Vault`
         - Windows：`C:\Users\<USER>\Documents\Obsidian Vault`
    - 只讀取 `<Obsidian Vault>/01-專案與主題 (Projects)/<專案名稱>-駕駛艙.md`（**絕不廣泛掃描其他私人筆記**）。若進度區累積超過 30 行，於摘要註記下次收工可自動歸檔至歷史日誌。
+   - **多倉庫與雲端 VM 優雅降級**：
+     - 若工作區同時掛載多個 Git 倉庫，逐一檢查健康度與遠端狀態，但**僅讀各倉庫核心藍圖與 `handoff.md`**，避免一次展開大量檔案塞爆視窗。
+     - 若執行於遠端 Linux VM／容器環境（未掛載 Google Drive 或未安裝 `chezmoi`），於摘要註明環境限制即可，不視為 `[阻擋]`。
 
 ### 3. 輸出結構化開工摘要
 以簡潔繁體中文輸出四段摘要：
@@ -83,6 +86,7 @@ description: >-
    - **⏸️ 受阻／等外部條件（需人類或外部資源解鎖）**
    - **🧪 未驗證項目（尚未跑過檢核或測試）**
 4. **建議下一步方向（2～4 個編號具體選項）**
+   - **優先序鎖定**：若 `❌ 失敗／待修` 非空，強制將修復該缺陷列為第 1 項；若無失敗項，優先排入當前環境可直接驗證的 `🧪 未驗證項目` 或主要里程碑。
 
 ### 4. 收尾檢核與等待確認
 - 輸出前自我確認：**未擅自修改任何專案程式碼、未在有未提交修改或分歧時強制合併、未未經確認執行 `chezmoi update`**。

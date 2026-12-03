@@ -66,6 +66,7 @@ description: >-
 按需讀取附屬檔案（平時不全部灌入 Context）：
 - 6 領域題庫與領域判定表：[references/question-bank.md](references/question-bank.md)
 - 40 行規格卡逐字模板：[references/spec-template.md](references/spec-template.md)
+- 雙文件硬檢核腳本：[scripts/check_rdq.py](scripts/check_rdq.py)（直接執行，不佔視窗）
 
 ### Phase 0：靜默前置（0 次打擾）
 1. 檢查目錄內是否已有 `specs/需求.md`、`SPEC.md` 或訪談逐字稿（有則先讀）。
@@ -103,9 +104,11 @@ description: >-
 
 ## 四、收尾檢核與 Phase 6 精準交棒（必做）
 
-1. **產出前自檢**：
-   - [ ] `specs/需求.md` 約 40 行內、已標註 `project_scale` 與 `status: draft`、未問到的細節皆已列入 `❓ 假設`、關鍵詞已粗體。
-   - [ ] `rubric.md` 無任何模糊形容詞、至少有 1 條硬檢核明確列出可執行驗證指令、明確標註定案後即凍結且審查期間嚴禁放寬。
+1. **確定性硬檢核（雙文件落盤後必跑，Exit Code `0` 才准送交確認）**：
+   ```bash
+   python3 scripts/check_rdq.py --spec specs/需求.md --rubric rubric.md
+   ```
+   （Windows 用 `python`；交棒下游動工前可加 `--require-confirmed` 驗證 `status: confirmed` 硬閘門；若尚未建專案僅貼於對話，須人工逐項確認：規格卡 ≤ 60 行、含 `project_scale` 與 `status: draft`、關鍵詞粗體、`rubric.md` 零模糊形容詞且含可執行硬檢核指令與凍結聲明）。
 2. **硬停點確認與交棒**：
    - 明確詢問：「**請掃一眼 `❓ 假設` 與 `rubric.md`：有沒有要推翻或微調的地方？若沒問題，我就將 `status` 改為 `confirmed` 並凍結 `rubric.md`，接下來要走哪一步？**」
      1. 尚未建專案 → 執行 **`init-project`**（依 `project_scale` 建立輕量或完整八步＋五層工程骨架）
