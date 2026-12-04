@@ -26,7 +26,13 @@ description: >-
 
 ---
 
-## 體檢流程（六大維度唯讀掃描）
+## 體檢流程（先跑唯讀腳本 ＋ 六大維度語意掃描）
+
+> **自動化硬體檢優先**：動手盤點前，先執行跨平台唯讀腳本 [scripts/harness_audit.py](scripts/harness_audit.py) 取得客觀數據（`Exit 0`=全綠、`1`=有警告、`2`=有紅燈阻擋）：
+> ```bash
+> python3 .agents/skills/weekly-harness-review/scripts/harness_audit.py --project-dir . --scan-skills .agents/skills
+> ```
+> （若要同時檢查 Obsidian 駕駛艙行數，加上 `--cockpit "<駕駛艙路徑>"`；需要結構化輸出可加 `--json`。）
 
 ### 維度 1：Context 瘦身與單一事實源（SSOT）檢查
 1. 掃描全域規則檔（`~/.gemini/GEMINI.md`、`~/.claude/CLAUDE.md`、`~/.agents/AGENTS.md`、`~/.codex/AGENTS.md`、`~/.config/opencode/AGENTS.md`）與當前專案主規則檔（`ANTIGRAVITY.md` / `CLAUDE.md` / `AGENTS.md`）：

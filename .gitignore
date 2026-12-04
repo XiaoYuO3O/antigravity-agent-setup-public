@@ -1,4 +1,5 @@
-# Google Drive 系統檔
+# macOS / Google Drive 系統檔
+.DS_Store
 desktop.ini
 *.tmp
 ~$*

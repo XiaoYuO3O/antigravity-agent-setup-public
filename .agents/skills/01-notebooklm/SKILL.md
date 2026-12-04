@@ -1,9 +1,19 @@
 ---
 name: 01-notebooklm
-description: 在 AntiGravity 2 安裝、登入、診斷與驗證第三方 NotebookLM CLI/MCP。當使用者提到 NotebookLM 登入失敗、OAuth 打不開、nlm、notebooklm-mcp、MCP 未連線、筆記本或資料來源自動化時使用。
+description: >-
+  在 AntiGravity 2 安裝、登入、診斷與驗證第三方 NotebookLM CLI/MCP（支援 Windows 與 macOS 跨平台檢核）。
+  當使用者提到 NotebookLM 登入失敗、OAuth 打不開、nlm、notebooklm-mcp、MCP 未連線、筆記本或資料來源自動化時使用。
+  Don't use for full academic literature survey workflows (use paper-research) or
+  one-stop new computer bootstrapping (use bootstrap-pc).
 ---
 
 # 連接 NotebookLM
+
+## 觸發詞與負向邊界
+- **適用觸發**：`NotebookLM 登入失敗`、`OAuth 打不開`、`nlm`、`notebooklm-mcp`、`MCP 未連線`、`連接 NotebookLM`
+- **不適用情境（負向邊界）**：
+  - 完整論文調研、跨論文比較與文獻筆記撰寫 → 使用 **`paper-research`**（本技能僅負責 CLI/MCP 連線與排錯）。
+  - 新電腦一次建置全部環境 → 使用 **`bootstrap-pc`**。
 
 ## 先說明連接方式
 
@@ -15,15 +25,15 @@ description: 在 AntiGravity 2 安裝、登入、診斷與驗證第三方 Notebo
 
 一次只執行一個階段。記住目前階段，不要回到已完成階段。
 
-### 1. 唯讀診斷
+### 1. 唯讀診斷（跨平台優先）
 
-在所有 `nlm` 指令前設定 Windows UTF-8，避免 CP950 讓診斷程式本身崩潰：
+- **macOS / Windows 通用（推薦）**：優先執行跨平台 Python 腳本 [scripts/check_nlm.py](scripts/check_nlm.py)（不輸出帳號、Cookie、token 或筆記本名稱）：
 
-```powershell
-$env:PYTHONUTF8 = '1'
+```bash
+python3 .agents/skills/01-notebooklm/scripts/check_nlm.py --json
 ```
 
-優先執行：
+- **Windows PowerShell 備用**：先設 `$env:PYTHONUTF8 = '1'`，再執行：
 
 ```powershell
 pwsh -NoProfile -File .\.agents\skills\01-notebooklm\scripts\Test-NotebookLMConnection.ps1 -Json
