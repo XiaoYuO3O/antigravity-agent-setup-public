@@ -6,6 +6,7 @@
 
 > **跨裝置同步鐵律**：本 Git 倉庫與程式碼一律放於**本機硬碟**（僅透過 GitHub 同步），絕不放進 Google Drive 等雲端同步資料夾，避免 `.git` 被逐檔同步破壞。
 > **平台適配層分離**：Claude 專用 `.claude/` 設定範本統一放置於 `templates/project-starter/.claude/`，不污染本 repo 根目錄核心。
+> **跨平台編碼鐵律**：Windows 中文語系為 cp936/cp950，Python 文字 I/O 一律明確指定編碼——`subprocess.*(text=True)` 必加 `encoding="utf-8", errors="replace"`（呼叫 Python 子程序再設 `PYTHONIOENCODING=utf-8`）；`open()`／`read_text()`／`write_text()` 必加 `encoding`；讀 JSON 設定檔用 `utf-8-sig` 防 BOM。由 `check_skills.py --check-encoding`（H6c，含於 `--all`）強制檢核。
 
 ## 跨平台路徑對照
 - **macOS 專案路徑（本機硬碟）**：`~/Projects/antigravity-agent-setup`
@@ -22,7 +23,7 @@
 # 工作區防呆健檢（開工與收工必跑）
 python scripts/workspace_doctor.py
 
-# 全套硬檢核（H2 技能結構 + H3 五處同步 + H4 全域規則 + H5 README + H6 語法與資安）
+# 全套硬檢核（H2 技能結構 + H3 五處同步 + H4 全域規則 + H5 README + H6 語法、資安與編碼）
 python scripts/check_skills.py --all
 
 # 故意放錯測試閉環（H7）

@@ -10,6 +10,8 @@ Checks rubric.md Hard Criteria H2-H6:
   - --check-readme      : H5 (README.md skill table matches .agents/skills/ bidirectionally)
   - --check-templates   : H6a (all JSON files parse cleanly & all .py files compile cleanly)
   - --check-security    : H6b (zero secret leaks & no tracked .env files)
+  - --check-encoding    : H6c (subprocess text=True / open / read_text / write_text must set
+                              encoding, guarding Windows cp936/cp950 locales)
   - --all               : run all checks above
 
 Exit code:
@@ -20,6 +22,7 @@ Exit code:
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import py_compile
@@ -359,6 +362,73 @@ def check_templates_and_scripts(root: Path) -> list[str]:
     return defects
 
 
+SUBPROCESS_FUNCS = {"run", "check_output", "check_call", "call", "Popen"}
+
+
+def _kw(call: ast.Call, name: str) -> ast.expr | None:
+    for kw in call.keywords:
+        if kw.arg == name:
+            return kw.value
+    return None
+
+
+def _is_true(node: ast.expr | None) -> bool:
+    return isinstance(node, ast.Constant) and node.value is True
+
+
+def find_encoding_risks(source: str) -> list[tuple[int, str]]:
+    """H6c 核心：回傳 (行號, 說明)。Windows 中文語系（cp936/cp950）下未指定 encoding 的文字 I/O 會亂碼或讓 stdout 變 None。"""
+    risks: list[tuple[int, str]] = []
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else (func.id if isinstance(func, ast.Name) else "")
+        has_enc = _kw(node, "encoding") is not None
+        # 1) subprocess.*(text=True / universal_newlines=True) 未指定 encoding
+        if (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "subprocess"
+            and name in SUBPROCESS_FUNCS
+            and (_is_true(_kw(node, "text")) or _is_true(_kw(node, "universal_newlines")))
+            and not has_enc
+        ):
+            risks.append((node.lineno, f"subprocess.{name}(text=True) 未指定 encoding"))
+        # 2) Path.read_text() / write_text() 未指定 encoding
+        elif isinstance(func, ast.Attribute) and name in {"read_text", "write_text"} and not has_enc:
+            positional_ok = name == "read_text" and len(node.args) >= 1
+            positional_ok = positional_ok or (name == "write_text" and len(node.args) >= 2)
+            if not positional_ok:
+                risks.append((node.lineno, f".{name}() 未指定 encoding"))
+        # 3) 內建 open() 文字模式未指定 encoding
+        elif isinstance(func, ast.Name) and name == "open" and not has_enc:
+            mode_node = node.args[1] if len(node.args) >= 2 else _kw(node, "mode")
+            mode = mode_node.value if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str) else "r"
+            if "b" not in mode and len(node.args) < 4:
+                risks.append((node.lineno, f"open(mode={mode!r}) 未指定 encoding"))
+    return risks
+
+
+def check_encoding(root: Path) -> list[str]:
+    """H6c: 跨平台編碼防呆（Windows cp936/cp950 語系），掃描 scripts/、templates/、.agents/skills/、tests/。"""
+    defects: list[str] = []
+    for d in [root / "scripts", root / "templates", root / ".agents" / "skills", root / "tests"]:
+        if not d.is_dir():
+            continue
+        for fpath in sorted(d.rglob("*.py")):
+            if any(part in IGNORE_DIR_NAMES for part in fpath.parts):
+                continue
+            try:
+                risks = find_encoding_risks(fpath.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, SyntaxError):
+                continue  # 語法錯誤由 H6a 回報
+            for lineno, msg in risks:
+                defects.append(f"H6: 編碼風險 {fpath.relative_to(root).as_posix()}:{lineno}：{msg}")
+    return defects
+
+
 def check_security(root: Path) -> list[str]:
     """H6b: Scan repository text files for secret leaks or unignored .env files."""
     defects: list[str] = []
@@ -404,6 +474,7 @@ def main() -> int:
     parser.add_argument("--check-readme", action="store_true", help="Check README.md skill table matches .agents/skills")
     parser.add_argument("--check-templates", action="store_true", help="Check JSON & Python syntax across repo")
     parser.add_argument("--check-security", action="store_true", help="Check for secret patterns and .env files")
+    parser.add_argument("--check-encoding", action="store_true", help="Check text I/O and subprocess calls specify encoding")
     parser.add_argument("--all", action="store_true", help="Run all checks (H2-H6)")
     parser.add_argument("--json", action="store_true", help="Output result as JSON")
     args = parser.parse_args()
@@ -424,6 +495,8 @@ def main() -> int:
         defects.extend(check_templates_and_scripts(root))
     if args.all or args.check_security:
         defects.extend(check_security(root))
+    if args.all or args.check_encoding:
+        defects.extend(check_encoding(root))
 
     passed = len(defects) == 0
     if args.json:

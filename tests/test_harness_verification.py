@@ -175,6 +175,34 @@ class TestCheckSkills(unittest.TestCase):
             self.assertTrue(any("Google API Key" in d for d in s_defects), s_defects)
             self.assertTrue(any(".env" in d for d in s_defects), s_defects)
 
+    def test_encoding_check_catches_locale_dependent_io(self):
+        """H6c：故意植入 Windows 中文語系會出錯的寫法必須被抓到，正確寫法不可誤報。"""
+        bad = (
+            "import subprocess\n"
+            "subprocess.run(['git'], capture_output=True, text=True)\n"
+            "open('a.txt')\n"
+            "open('a.txt', 'w')\n"
+            "Path('a').read_text()\n"
+            "Path('a').write_text('x')\n"
+        )
+        good = (
+            "import subprocess\n"
+            "subprocess.run(['git'], capture_output=True, text=True, encoding='utf-8', errors='replace')\n"
+            "subprocess.run(['git'], capture_output=True)\n"
+            "open('a.bin', 'rb')\n"
+            "open('a.txt', encoding='utf-8')\n"
+            "Path('a').read_text(encoding='utf-8-sig')\n"
+            "Path('a').write_text('x', encoding='utf-8')\n"
+        )
+        self.assertEqual(len(check_skills.find_encoding_risks(bad)), 5)
+        self.assertEqual(check_skills.find_encoding_risks(good), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "leaky.py").write_text(bad, encoding="utf-8")
+            defects = check_skills.check_encoding(root)
+            self.assertTrue(any("leaky.py:2" in d and "subprocess.run" in d for d in defects), defects)
+
 
 class TestStopHook(unittest.TestCase):
     def test_stop_hook_pass_block_and_anti_deadlock(self) -> None:
