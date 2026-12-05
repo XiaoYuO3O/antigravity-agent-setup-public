@@ -26,6 +26,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+# 跨平台編碼防呆：Windows 簡中/繁中語系（cp936/cp950）下子程序預設輸出非 UTF-8，
+# 統一要求子程序以 UTF-8 輸出，並於 subprocess.run 明確以 UTF-8 解碼。
+os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+
 
 def _load_module(module_name: str, file_path: Path):
     spec = importlib.util.spec_from_file_location(module_name, str(file_path))
@@ -219,7 +223,7 @@ class TestStopHook(unittest.TestCase):
             p_block = subprocess.run(
                 [sys.executable, str(hook_script), "--root", str(root)],
                 input=json.dumps({"stop_hook_active": False}),
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 capture_output=True,
             )
             self.assertEqual(p_block.returncode, 2)
@@ -229,7 +233,7 @@ class TestStopHook(unittest.TestCase):
             p_allow = subprocess.run(
                 [sys.executable, str(hook_script), "--root", str(root)],
                 input=json.dumps({"stop_hook_active": True}),
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 capture_output=True,
             )
             self.assertEqual(p_allow.returncode, 0)
@@ -254,7 +258,7 @@ class TestStopHook(unittest.TestCase):
             p_wip = subprocess.run(
                 [sys.executable, str(hook_script), "--root", str(repo)],
                 input=json.dumps({"stop_hook_active": False}),
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 capture_output=True,
             )
             self.assertEqual(p_wip.returncode, 0, p_wip.stderr)
@@ -265,7 +269,7 @@ class TestStopHook(unittest.TestCase):
             p_sec = subprocess.run(
                 [sys.executable, str(hook_script), "--root", str(repo)],
                 input=json.dumps({"stop_hook_active": False}),
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 capture_output=True,
             )
             self.assertEqual(p_sec.returncode, 2)
@@ -487,7 +491,7 @@ class TestVerifyCitations(unittest.TestCase):
                     "--json",
                 ],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
             )
             self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
             payload_ok = json.loads(proc_ok.stdout)
@@ -528,7 +532,7 @@ class TestVerifyCitations(unittest.TestCase):
                     "--json",
                 ],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
             )
             self.assertEqual(proc_bad.returncode, 1)
             payload_bad = json.loads(proc_bad.stdout)
@@ -612,7 +616,7 @@ class TestCheckRdq(unittest.TestCase):
                     "--json",
                 ],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
             )
             self.assertEqual(proc_bad.returncode, 1)
             payload = json.loads(proc_bad.stdout)
@@ -644,7 +648,7 @@ class TestHarnessAudit(unittest.TestCase):
                 "--json",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
         )
         self.assertEqual(proc_ok.returncode, 0, proc_ok.stdout + proc_ok.stderr)
         data_ok = json.loads(proc_ok.stdout)
@@ -675,7 +679,7 @@ class TestHarnessAudit(unittest.TestCase):
                     "--json",
                 ],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
             )
             self.assertEqual(proc_bad.returncode, 2, proc_bad.stdout + proc_bad.stderr)
             data_bad = json.loads(proc_bad.stdout)

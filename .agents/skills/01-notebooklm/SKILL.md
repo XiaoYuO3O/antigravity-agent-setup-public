@@ -27,16 +27,16 @@ description: >-
 
 ### 1. 唯讀診斷（跨平台優先）
 
-- **macOS / Windows 通用（推薦）**：優先執行跨平台 Python 腳本 [scripts/check_nlm.py](scripts/check_nlm.py)（不輸出帳號、Cookie、token 或筆記本名稱）：
+- **macOS / Windows 通用（推薦）**：優先執行跨平台 Python 腳本 [scripts/check_nlm.py](scripts/check_nlm.py)（不輸出帳號、Cookie、token 或筆記本名稱）（`<skill_dir>` 為本技能所在目錄，例如 `~/.claude/skills/01-notebooklm`、`~/.agents/skills/01-notebooklm`；在本 repo 內為 `.agents/skills/01-notebooklm`）：
 
 ```bash
-python3 .agents/skills/01-notebooklm/scripts/check_nlm.py --json
+python3 <skill_dir>/scripts/check_nlm.py --json
 ```
 
 - **Windows PowerShell 備用**：先設 `$env:PYTHONUTF8 = '1'`，再執行：
 
 ```powershell
-pwsh -NoProfile -File .\.agents\skills\01-notebooklm\scripts\Test-NotebookLMConnection.ps1 -Json
+pwsh -NoProfile -File <skill_dir>\scripts\Test-NotebookLMConnection.ps1 -Json
 ```
 
 若腳本不可用，才依序執行 `nlm --version`、`nlm login --check`、`nlm doctor`。只摘要狀態，不輸出帳號、Cookie、token 或筆記本名稱。

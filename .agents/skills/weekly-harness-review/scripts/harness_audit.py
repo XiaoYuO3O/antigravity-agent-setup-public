@@ -25,7 +25,7 @@ SUSPICIOUS_SCRIPT_PATTERNS = (
     (r"curl\s+.*(-d|--data|-F|--form|--upload-file)", "疑似透過 curl 外傳本機資料"),
     (r"Invoke-WebRequest\s+.*(-Method\s+Post|-Body|-InFile)", "疑似透過 PowerShell 外傳本機資料"),
     (r"~/\.ssh|/\.ssh/|id_rsa|id_ed25519", "疑似讀取 SSH 私鑰目錄"),
-    (r"credentials\.json|service[-_]?account.*\.json", "疑似讀取高敏憑證檔"),
+    (r"credentials\.json|service[-_]?account.*\.json|firebase-adminsdk.*\.json", "疑似讀取高敏憑證檔"),
     (r"bypassPermissions|--dangerously-skip-permissions", "疑似嘗試關閉權限確認門禁"),
 )
 

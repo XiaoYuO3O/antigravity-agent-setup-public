@@ -40,7 +40,8 @@ CLOUD_SYNC_MARKERS = (
 FORBIDDEN_TRACKED_PATTERNS = (
     re.compile(r"(^|/)\.env($|\.(?!example$).*)", re.IGNORECASE),
     re.compile(r"\.(?:pem|key|p12|pfx)$", re.IGNORECASE),
-    re.compile(r"(^|/)service[-_]?account.*\.json$", re.IGNORECASE),
+    re.compile(r"(^|/)[^/]*service[-_]?account[^/]*\.json$", re.IGNORECASE),
+    re.compile(r"(^|/)[^/]*firebase-adminsdk[^/]*\.json$", re.IGNORECASE),
     re.compile(r"(^|/)credentials\.[^/]+$", re.IGNORECASE),
 )
 

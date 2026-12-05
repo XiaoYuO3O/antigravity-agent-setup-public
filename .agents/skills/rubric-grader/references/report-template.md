@@ -37,7 +37,7 @@
 
 ### ✅ 正例（先引路徑行號與指令輸出，再下判定）
 > - **條目 H2**：執行 `python3 scripts/check_skills.py --all` 回傳 `EXIT=0`，輸出 `[PASS] 通過全部指定檢核（0 項缺陷）` → **PASS**。
-> - **條目 S2**：檢查 `templates/project-starter/.claude/hooks/stop_check.py#L42-L45` 含 `if payload.get("stop_hook_active"): return 0`，且 `#L78` 回傳 `sys.exit(2)` → **PASS**。
+> - **條目 S2**：檢查 `templates/project-starter/.claude/hooks/stop_check.py#L80` 含 `if bool(event.get("stop_hook_active")):`（防死鎖直接放行），且 `#L116` 於攔截時 `return 2, msg` → **PASS**。
 > - **條目 S3**：檢查 `specs/需求.md#L18` 出現模糊詞「介面需美觀流暢」，無法二元判定 → **FAIL**（修法：改為可量測條目，例如「所有按鈕寬度 ≥ 44px 且無水平捲軸」）。
 
 ### ❌ 反例（嚴格禁止，出現即屬不合格審查）

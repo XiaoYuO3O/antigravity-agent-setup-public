@@ -226,7 +226,10 @@ def run_cmd(
         cwd=str(cwd),
         check=check,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=capture,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )
 
 

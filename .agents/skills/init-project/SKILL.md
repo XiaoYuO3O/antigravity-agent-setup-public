@@ -89,7 +89,7 @@ description: >-
 > **外來 Skill / MCP 資安四判準**：若新專案預計安裝任何第三方 Skill 或 MCP，必先確認 ① 官方或作者本人 repo、② **先讀過內容與腳本再安裝**（含腳本者漏洞風險高 2 倍以上）、③ 最小權限（先唯讀、絕不給刪除）、④ 實測不用就拆除。
 
 ### 4. 建立 `.gitignore`、執行 `git init` 與首次本地提交
-1. 建立或檢查 `.gitignore`（涵蓋 OS 暫存檔、`.env` / `.env.*` / `!.env.example` / `*.pem` / `*.key`、`CLAUDE.local.md`、Python `.venv/` / `__pycache__/`、Node `node_modules/` / `dist/`、日誌與暫存 `*.log` / `tmp/`）。
+1. 建立或檢查 `.gitignore`（涵蓋 OS 暫存檔、`.env` / `.env.*` / `!.env.example` / `*.pem` / `*.key`、`*-firebase-adminsdk-*.json` / `*service*account*.json`、`CLAUDE.local.md`、Python `.venv/` / `__pycache__/`、Node `node_modules/` / `dist/`、日誌與暫存 `*.log` / `tmp/`）。
 2. 若尚無 `.git/`，執行 `git init -b main`（若有子目錄巢狀 `.git`，先詢問使用者是否整併）。
 3. 執行 `git status` 安全檢查（零機密檔、零個資），接著 `git add -A` 與 `git commit -m "初始化專案：建立藍圖、交接單、驗收表與工作區健檢"`。
 

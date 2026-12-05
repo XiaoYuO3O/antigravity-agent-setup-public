@@ -30,7 +30,7 @@ description: >-
 3. **Spark 免費方案防超支紅線**：
    - 查詢集合預設加 `limit()`（例如 `limit(50)`），禁止無上限全表監聽或迴圈重複讀取。
    - 首次建置時關閉不必要的付費／追蹤項（**不啟用 Gemini in Firebase、不啟用 Google Analytics**），Firestore 選 **Standard 版＋台灣區（`asia-east1`）**。
-4. **機密與不可逆部署確認**：Service Account 私鑰（`*service*account*.json`）、`.env` 絕不進入 Git（部署前先核對 `.gitignore`）；寫入正式資料、改 Rules 或 `firebase deploy` 前必摘要影響範圍並取得使用者確認。
+4. **機密與不可逆部署確認**：Service Account 私鑰（Firebase 控制台預設檔名 `*-firebase-adminsdk-*.json`，以及 `*service*account*.json`）、`.env` 絕不進入 Git（部署前先確認 `.gitignore` 已含這兩組樣式，並以 `git ls-files | grep -iE 'adminsdk|service.?account'` 驗證輸出為空）；寫入正式資料、改 Rules 或 `firebase deploy` 前必摘要影響範圍並取得使用者確認。
 
 ---
 

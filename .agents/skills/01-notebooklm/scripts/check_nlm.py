@@ -29,6 +29,8 @@ def run_cmd(cmd: List[str], timeout: int = 12) -> Dict[str, Any]:
             cmd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             env=env,
             check=False,
@@ -38,6 +40,8 @@ def run_cmd(cmd: List[str], timeout: int = 12) -> Dict[str, Any]:
             "stdout": (proc.stdout or "").strip(),
             "stderr": (proc.stderr or "").strip(),
         }
+    except subprocess.TimeoutExpired:
+        return {"returncode": -1, "stdout": "", "stderr": "timeout", "timeout": True}
     except Exception as exc:
         return {"returncode": -1, "stdout": "", "stderr": str(exc)}
 
@@ -54,7 +58,8 @@ def detect_mcp_configs() -> List[Dict[str, Any]]:
         if not fp.exists():
             continue
         try:
-            data = json.loads(fp.read_text(encoding="utf-8", errors="replace"))
+            # utf-8-sig：Windows PowerShell 寫入的 JSON 常帶 BOM，不可誤判為未設定
+            data = json.loads(fp.read_text(encoding="utf-8-sig", errors="replace"))
         except Exception:
             results.append({"file": str(fp), "configured": False, "error": "invalid_json"})
             continue
@@ -76,13 +81,16 @@ def diagnose() -> Dict[str, Any]:
     mcp_path = shutil.which("notebooklm-mcp")
     cli_version = None
     auth_valid = False
+    auth_timeout = False
 
     if nlm_path:
         v = run_cmd(["nlm", "--version"])
         if v["returncode"] == 0 and v["stdout"]:
             cli_version = v["stdout"].splitlines()[0][:80]
-        chk = run_cmd(["nlm", "login", "--check"])
+        # login --check 會實際連線 NotebookLM（含儲存區協調），常超過 12 秒，需放寬並區分逾時
+        chk = run_cmd(["nlm", "login", "--check"], timeout=60)
         auth_valid = (chk["returncode"] == 0)
+        auth_timeout = bool(chk.get("timeout"))
 
     return {
         "os": platform.system(),
@@ -91,6 +99,7 @@ def diagnose() -> Dict[str, Any]:
         "mcp_binary_installed": bool(mcp_path),
         "cli_version": cli_version,
         "auth_valid": auth_valid,
+        "auth_timeout": auth_timeout,
         "mcp_configs": detect_mcp_configs(),
     }
 
@@ -107,9 +116,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"=== NotebookLM Diagnostic ({rep['os']} / {rep['arch']}) ===")
         print(f"  nlm CLI      : {'OK (' + str(rep['cli_version']) + ')' if rep['nlm_installed'] else 'MISS'}")
         print(f"  mcp binary   : {'OK' if rep['mcp_binary_installed'] else 'MISS'}")
-        print(f"  auth_valid   : {'PASS' if rep['auth_valid'] else 'NEEDS_LOGIN'}")
+        auth_label = "PASS" if rep["auth_valid"] else ("TIMEOUT（網路或服務緩慢，非必然未登入）" if rep["auth_timeout"] else "NEEDS_LOGIN")
+        print(f"  auth_valid   : {auth_label}")
         for cfg in rep["mcp_configs"]:
-            status = f"OK ({', '.join(cfg.get('servers', []))})" if cfg.get("configured") else "NOT_CONFIGURED"
+            if cfg.get("error"):
+                status = f"ERROR ({cfg['error']})"
+            elif cfg.get("configured"):
+                status = f"OK ({', '.join(cfg.get('servers', []))})"
+            else:
+                status = "NOT_CONFIGURED"
             print(f"  MCP config   : {cfg['file']} -> {status}")
 
     return 0 if (rep["nlm_installed"] and rep["auth_valid"]) else 1

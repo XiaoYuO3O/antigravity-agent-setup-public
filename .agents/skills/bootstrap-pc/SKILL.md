@@ -42,7 +42,7 @@ description: >-
 ---
 
 ### 階段 1：一次唯讀全環境總體檢 ＋ 套件勾選菜單（只確認一次！）
-**嚴禁逐個工具分批詢問！** 優先執行跨平台唯讀腳本 [scripts/audit_env.py](scripts/audit_env.py)（`python3 .agents/skills/bootstrap-pc/scripts/audit_env.py`，可加 `--json`）一次檢查 OS／CPU 架構（自動偵測 Intel Mac `x86_64` / Apple Silicon `arm64` / Windows）與下列套件狀態（不輸出帳密、Token 或私人筆記）：
+**嚴禁逐個工具分批詢問！** 優先執行跨平台唯讀腳本 [scripts/audit_env.py](scripts/audit_env.py)（`python3 <skill_dir>/scripts/audit_env.py`，可加 `--json`；`<skill_dir>` 為本技能所在目錄，例如 `~/.claude/skills/bootstrap-pc`、`~/.agents/skills/bootstrap-pc`；在本 repo 內為 `.agents/skills/bootstrap-pc`）一次檢查 OS／CPU 架構（自動偵測 Intel Mac `x86_64` / Apple Silicon `arm64` / Windows）與下列套件狀態（不輸出帳密、Token 或私人筆記）：
 
 #### A. 基礎必裝套件（跑 `rdq` → `init-project` → 五層工程檢核必備）
 - `git`（版本控制與 `start-work` / `end-work`）
