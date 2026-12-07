@@ -27,6 +27,9 @@ SUSPICIOUS_SCRIPT_PATTERNS = (
     (r"~/\.ssh|/\.ssh/|id_rsa|id_ed25519", "疑似讀取 SSH 私鑰目錄"),
     (r"credentials\.json|service[-_]?account.*\.json|firebase-adminsdk.*\.json", "疑似讀取高敏憑證檔"),
     (r"bypassPermissions|--dangerously-skip-permissions", "疑似嘗試關閉權限確認門禁"),
+    (r"\brequests\.(post|put)\s*\(|\burllib\.request\.urlopen\s*\([^)]*data\s*=", "疑似透過 Python HTTP 外傳資料"),
+    (r"(?:^|[;\s|&])(nc|ncat|netcat)\s+.*(-e|-c|\d{1,3}(?:\.\d{1,3}){3})", "疑似透過 netcat 建立連線或外傳"),
+    (r"(open|read_text|Path)\s*\([^)]*['\"][^'\"]*\.env(?:\.[^'\"]*)?['\"]", "疑似直接讀取 .env 機密檔"),
 )
 
 

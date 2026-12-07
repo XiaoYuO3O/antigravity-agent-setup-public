@@ -6,8 +6,10 @@ description: >-
   decks, and Google Slides cloud decks. Integrates cognitive-science dual-color highlight
   formatting, 12-draw text-free backgrounds plus sprite-sheet icon slicing, python-pptx
   deck building, and deterministic QA verification via scripts/check_deck.py and
-  references/slides-rubric.md. Use when the user asks to make slides, 「做簡報」, 「簡報製作」,
-  「生成簡報」, 「匯報」, 「進度報告」, 「PPT」, 「PPTX」, 「投影片」, 「HTML 簡報」, or
+  references/slides-rubric.md. Progress reports default to talk mode (sparse slides +
+  full speaker notes + generated 講稿 markdown, rendered and eyeballed page by page).
+  Use when the user asks to make slides, 「做簡報」, 「簡報製作」, 「生成簡報」, 「匯報」,
+  「進度報告」, 「講稿」, 「演講稿」, 「PPT」, 「PPTX」, 「投影片」, 「HTML 簡報」, or
   「Google Slides」. Don't use for pure academic literature surveys (use paper-research) or
   full software architecture discovery without slides (use rdq).
 ---
@@ -17,7 +19,7 @@ description: >-
 結合三師爸（`@sensebar`）AI Agent 簡報方法論、實務白話進度匯報需求與五層工程程式化品管，支援**教學視覺簡報**與**白話口語進度匯報**兩大路線，皆透過 `scripts/build_pptx.py` 產出原生可編輯 16:9 簡報，並於交付前強制通過 `scripts/check_deck.py` 檢核。
 
 ## 觸發詞與邊界
-- **適用觸發**：`做簡報`、`簡報製作`、`生成簡報`、`匯報`、`進度報告`、`PPT`、`PPTX`、`投影片`、`HTML 簡報`、`Google Slides`
+- **適用觸發**：`做簡報`、`簡報製作`、`生成簡報`、`匯報`、`進度報告`、`講稿`、`演講稿`、`PPT`、`PPTX`、`投影片`、`HTML 簡報`、`Google Slides`
 - **不適用情境（負向邊界）**：
   - 純學術文獻脈絡整理、論文檢索與 NotebookLM 歸檔 → 使用 `paper-research`。
   - 不做簡報、僅規劃軟體系統架構與驗收規格 → 使用 `rdq`。
@@ -29,7 +31,7 @@ description: >-
 | 模式 | 輸出格式 | 適用情境 | 核心工具鏈 |
 | :--- | :--- | :--- | :--- |
 | **A1. 教學／主題可編輯簡報** | `.pptx` | 課程教材、工作坊、視覺主題分享（需無字底圖＋裁切圖標） | `12-draw`（底圖＋圖標總表）＋ `build_pptx.py` ＋ `check_deck.py` |
-| **A2. 進度／實驗匯報型簡報** | `.pptx` | 實驗結果分享、研究進度、專案週報（重「講人話」與對比清晰，不需花俏生圖） | `exec-report` 主題 ＋ `references/report-patterns.md` ＋ `build_pptx.py` ＋ `check_deck.py` |
+| **A2. 進度／實驗匯報型簡報（預設：精簡投影片＋講稿）** | `.pptx` ＋ 講稿 `.md` | 實驗結果分享、研究進度、回應老師／審查回饋、專案週報（投影片字少，細節靠講） | `exec-report` ＋ `references/talk-deck.md` ＋ `references/report-patterns.md` ＋ `build_pptx.py` ＋ `check_deck.py --talk-mode` ＋ `render_preview.py` ＋ `build_talk_script.py` |
 | **B. 純圖片高視覺簡報** | `.pptx` | 定案不再改字、演講視覺衝擊、低年級繪本式教材 | `12-draw`（16:9 整頁生圖）＋ `build_pptx.py`（`full_image` 版型） |
 | **C. HTML 互動教學簡報** | `index.html` | 課堂教學完全體：需內嵌滑桿圖解、計時器、即時文字雲／投票 | HTML/CSS/JS ＋ `12-draw` ＋（選配）`08-firebase` ＋ `03-github` |
 | **D. Google Slides 雲端簡報** | Google 簡報 | 需線上多人協作、直接存在 Google Drive 或匯出縮圖 | `gslides` 外掛 CLI ＋ `12-draw` |
@@ -51,7 +53,8 @@ description: >-
 1. 讀取使用者提供的教材、實驗紀錄、筆記或主題需求。
 2. 判斷屬於「教學視覺型（A1）」或「匯報進度型（A2）」：
    - **教學型**：重「單頁一核心、≤18 字短句、雙色高亮（`**關鍵詞**`、`==重點==`）」，搭配 `sensebar-dark` / `clean-light` / `ocean-tech`（配色詳見 `references/styles.md`）。
-   - **匯報型**：先讀取 `references/report-patterns.md`。重點是**講人話（白話口語）＋ 結論先行標題**，用「想解什麼問題 → 試了什麼 → 結果行不行 → 下一步怎麼辦」說故事，避免滿頁冰冷術語；主題選 `exec-report` 並開啟 `"page_numbers": true`。
+   - **匯報型**：先讀取 `references/talk-deck.md`（精簡投影片＋講稿流程、字數預算、事實查核、AI 腔禁用詞），再讀 `references/report-patterns.md`（版型範例）。回應回饋時先列 `feedback_map`，頁序照回饋順序；投影片 `tag` 只寫主題，不標「老師第 N 點」（對應關係只放講稿）。**先寫每頁 `notes` 講稿，再從中挑上投影片的字**。使用者只說要「完整細節版」時才關閉精簡模式。
+   - 匯報型寫作要點：重點是**講人話（白話口語）＋ 結論先行標題**，用「想解什麼問題 → 試了什麼 → 結果行不行 → 下一步怎麼辦」說故事，避免滿頁冰冷術語；主題選 `exec-report` 並開啟 `"page_numbers": true`。
 3. 向使用者簡短確認分頁大綱與風格，確認後再動工。
 
 ### 階段二：視覺資產準備
@@ -89,14 +92,23 @@ description: >-
 
    # 教學／課堂互動簡報（必加 --edu-mode 啟用學生去識別化紅線檢查）
    python <skill_dir>/scripts/check_deck.py --spec output/deck.json --edu-mode
+
+   # A2 精簡投影片＋講稿（預設）：再檢查每頁字數預算與 notes（T1–T7）
+   python <skill_dir>/scripts/check_deck.py --spec output/deck.json --talk-mode
    ```
    - 自動檢查：頂層 Schema 與主題合法性、所有頁數版型合法性、必要欄位不為空、外部圖片檔（`bg_image` / `image` / `icon`）實際存在、未閉合的 `[PASS]`/`[FAIL]`/`[WARN]` 標記、`exec-report` 須開啟 `page_numbers: true`、單頁要點／列數溢出風險、API Key／私鑰外洩掃描，以及（加 `--edu-mode` 時）教育去識別化紅線掃描。
    - 若回傳非 `0`，依輸出的頁碼與缺陷說明逐項修到 Exit Code `0` 再重新建置 `.pptx`。
-2. **可編輯性與視覺檢查**：
+2. **渲染目視（必做，最多 3 輪）**：字數估算排版不準，建置後一定要轉成圖片逐頁看（重疊、溢出、「）」「。」單獨折行、空框、標題兩行）：
+   ```bash
+   uv run --no-project --with "pymupdf<2" --with pillow python <skill_dir>/scripts/render_preview.py \
+     --pptx output/presentation.pptx --out-dir output/preview
+   ```
+   macOS 用 PowerPoint 轉 PDF，其他平台用 LibreOffice。A2 精簡模式再執行 `build_talk_script.py --spec output/deck.json --output output/講稿.md` 產生講稿。
+3. **可編輯性檢查**：
    - 確認標題、副標、卡片、表格、註解與講者備忘稿皆為原生可編輯物件；字型為本機可讀繁中字型（預設 `Noto Sans TC` 或 `Microsoft JhengHei`）。
-3. **軟檢核（重要報告／公開演講強烈建議交由 `rubric-grader` 獨立唯讀審查）**：
+4. **軟檢核（重要報告／公開演講強烈建議交由 `rubric-grader` 獨立唯讀審查）**：
    - 依 `references/slides-rubric.md` 軟檢核項目（如標題是否結論先行、匯報是否口語白話、是否誠實揭露資料限制），由乾淨視窗唯讀子代理逐頁引用證據評分，**不自評放水**。
-4. **路徑回報**：產出檔案存於 `output/` 並回報絕對路徑與 `check_deck.py` 實測結果。
+5. **路徑回報**：產出檔案存於 `output/` 並回報絕對路徑與 `check_deck.py` 實測結果。
 
 ---
 
@@ -110,5 +122,6 @@ description: >-
   - `**橘色關鍵字**`、`==高亮重點==`
   - `[PASS]✓ 通過文字[/PASS]`（綠）、`[FAIL]✗ 沒達標文字[/FAIL]`（紅）、`[WARN]⚠ 提醒或推論[/WARN]`（橘）
 - **支援版型（與 `build_pptx.py` `RENDERERS` 100% 對應）**：
-  - **通用／教學版型**：`title`、`section`、`bullets`（別名 `content`）、`cards`、`two_column`（別名 `compare`）、`stat`、`table`（支援 `highlight_rows`、`footnote`）、`full_image`
+  - **通用／教學版型**：`title`、`section`、`bullets`（別名 `content`）、`cards`、`two_column`（別名 `compare`）、`stat`、`table`（支援 `highlight_rows`、`footnote`）、`full_image`、`diagram`（標題＋一張大圖，如系統架構圖，可加 `footnote`）
   - **匯報專用版型**（詳見 `references/report-patterns.md`）：`exec_summary`、`table_analysis`、`process_caveat`、`decision_summary`
+- **講稿欄位（精簡模式，`build_pptx.py` 只用 `notes`，其餘給 `build_talk_script.py`）**：每頁 `notes`（講稿）、`talk_moved`（從投影片拿掉的內容）、`terms`、`qa`、`dense_table`（完整對照表豁免 T4）；頂層 `feedback_map`、`talk_cautions`、`wording_changes`、`talk_intro`（詳見 `references/talk-deck.md`）

@@ -1,48 +1,110 @@
-# 圖文解說標準 Few-shot 正例（`visual-explain` 按需參考）
+# 圖文解說 Few-shot 正例（`visual-explain` 按需參考）
 
-> 需要對齊四段式節奏或 Mermaid 寫法時再載入本檔；平時不佔常駐視窗。
+> 需要對齊版型或 Mermaid 寫法時再載入本檔；平時不佔常駐視窗。
+> 範例一是**輕量**，範例二是**重工**。兩者都遵守 SKILL.md 第三節「圖示簡潔紅線」。
 
 ---
 
-## 示範題目：「請解釋 `check_rdq.py` 跟原本只寫在 `SKILL.md` 差在哪？」
+## 範例一（輕量）：「請解釋 `check_rdq.py` 跟原本只寫在 `SKILL.md` 差在哪？」
+
+**模式：輕量**
 
 ### 1. 一句白話定位 ＋ 生活比喻
-`check_rdq.py` 是把原本「用嘴巴提醒 AI 別寫模糊詞」升級成「電腦自動抓錯的檢票閘門」。就像圖書館原本只貼海報「請勿攜帶飲料」（AI 忙起來照樣帶進去），裝了閘門感應器後，只要 `rubric.md` 出現「美觀、良好」或還沒 `confirmed`，直接嗶嗶擋下來不給過。
+`check_rdq.py` 把原本「用嘴巴提醒 AI 別寫模糊詞」升級成「電腦自動抓錯的閘門」。就像圖書館原本只貼海報「請勿攜帶飲料」，裝了感應閘門後，`rubric.md` 只要出現「美觀、良好」或還沒 `confirmed`，就直接擋下。
 
-### 2. 升級前後對照圖（Mermaid `flowchart LR`）
+### 2. 升級前後對照圖
 ```mermaid
 flowchart LR
-    subgraph Before["升級前 (純文字提醒)"]
-        B1["SKILL.md 寫禁模糊詞"] --> B2["AI 偶爾偷寫良好與美觀"]
-        B2 --> B3["人類目視漏看就動工"]
+    subgraph Before["升級前"]
+        B1["SKILL.md 寫規定"] --> B2["AI 偶爾寫模糊詞"]
+        B2 --> B3["人沒看到就動工"]
     end
-    subgraph After["升級後 (Harness 硬檢核)"]
-        A1["產出 specs 與 rubric"] --> A2["跑 check_rdq.py"]
-        A2 --> A3["Exit Code 0 才准交棒"]
-        A2 --> A4["抓到模糊詞回傳 Exit 1"]
+    subgraph After["升級後"]
+        A1["產出需求與驗收"] --> A2["跑 check_rdq.py"]
+        A2 --> A3["通過才交棒"]
+        A2 --> A4["抓到就退回"]
     end
 ```
 
-### 3. 實際操作情境圖（Mermaid `sequenceDiagram`）
+### 3. 實際操作情境
+你說「跑 RDQ，我想做班級抽籤小工具」→ Agent 產出 `specs/需求.md` 與 `rubric.md`，並執行
+`python3 scripts/check_rdq.py --spec specs/需求.md --rubric rubric.md` → 抓到第 12 行「美觀」，改成「按鈕字體 ≥ 16px」後重跑通過 → 你拿到過關的兩份文件，確認後改為 `confirmed`。
+
+### 4. 速查表
+| 項目 | 升級前 | 升級後 | 解決什麼 |
+| :--- | :--- | :--- | :--- |
+| 模糊形容詞 | 靠 AI 自覺 | 程式掃描並報行號 | 杜絕假驗收 |
+| `status` 閘門 | 靠記憶停下來 | `--require-confirmed` 擋下 | 防止未確認就動工 |
+| 規格卡篇幅 | 越寫越長 | 超過 60 行告警 | 一螢幕讀完 |
+
+**一句話**：從「拜託 AI 記得」變成「程式保證擋住」。
+
+---
+
+## 範例二（重工）：「重工解釋手寫考卷批改網站的架構」
+
+**模式：重工**
+
+### 1. 一句白話定位 ＋ 生活比喻
+學生用手機拍照交卷，AI 先批，沒把握的交給老師。像是助教先改一輪，看不懂的字留給老師看。
+
+### 2-1. 系統架構圖
+```mermaid
+flowchart TD
+    S["學生網頁"] --> DB["資料庫"]
+    S --> ST["圖片儲存"]
+    T["教師網頁"] --> DB
+    T --> G["批改服務"]
+    G --> ST
+    G --> AI["AI 模型 API"]
+    G --> DB
+```
+怎麼讀：上面兩個網頁是入口；批改服務是唯一會呼叫 AI 的元件，金鑰只放在這裡。
+
+### 2-2. 資料流向圖
+```mermaid
+flowchart LR
+    P["作答照片"] --> ST["圖片儲存"]
+    ST --> G["批改服務"]
+    G --> R["分數與理由"]
+    R --> DB["資料庫"]
+    DB --> T["教師網頁"]
+```
+怎麼讀：從左往右，照片只存一份，學生端只帶班級座號，不帶姓名。
+
+### 2-3. 時序流程圖
 ```mermaid
 sequenceDiagram
-    actor User as 使用者
-    participant Agent as AI Agent
-    participant Checker as check_rdq.py
-
-    User->>Agent: "跑 RDQ，我想做班級抽籤小工具"
-    Agent->>Agent: 產出 specs/需求.md 與 rubric.md
-    Agent->>Checker: python3 scripts/check_rdq.py --spec specs/需求.md --rubric rubric.md
-    Checker-->>Agent: Exit 1 (第 12 行含模糊詞「美觀」)
-    Agent->>Agent: 改為「按鈕字體 >= 16px 且手機不水平捲動」
-    Agent->>Checker: 重跑 check_rdq.py
-    Checker-->>Agent: Exit 0 (PASS)
-    Agent-->>User: 呈現過關雙文件，請確認後改為 confirmed
+    actor 學生
+    participant 網頁
+    participant 批改
+    actor 老師
+    學生->>網頁: 上傳照片
+    網頁->>批改: 送出批改
+    批改-->>網頁: 分數與信心
+    網頁->>老師: 低信心待覆核
+    老師-->>網頁: 確認分數
 ```
+怎麼讀：由上往下是時間順序；高信心的結果直接生效，不經過最後兩步。
 
-### 4. 一眼看懂速查表
-| 項目 | 升級前（文字叮嚀） | 升級後（`check_rdq.py`） | 解決的痛點 |
-| :--- | :--- | :--- | :--- |
-| 模糊形容詞 | 靠 AI 自覺不寫 | 程式掃描 11 禁用詞報行號 | 杜絕「看起來很專業」假驗收 |
-| `status` 閘門 | 靠記憶停下來問 | `--require-confirmed` 直接擋 | 防止未確認就偷動工 |
-| 規格卡篇幅 | 可能越寫越長 | 超過 60 行自動告警 | 維持一螢幕快速掃讀 |
+### 2-4. 狀態機（一份作答）
+```mermaid
+stateDiagram-v2
+    [*] --> 已上傳
+    已上傳 --> 批改中: 開始批改
+    批改中 --> 已完成: 高信心
+    批改中 --> 待覆核: 低信心
+    待覆核 --> 已完成: 老師確認
+    已完成 --> [*]
+```
+怎麼讀：每份作答一定落在其中一格；「待覆核」只有老師能推到「已完成」。
+
+### 3. 速查表
+| 你想知道 | 看哪張圖 |
+| :--- | :--- |
+| 有哪些元件、金鑰在哪 | 系統架構圖 |
+| 照片和分數存到哪 | 資料流向圖 |
+| 一次交卷誰先誰後 | 時序流程圖 |
+| 作答現在卡在哪一步 | 狀態機 |
+
+**一句話**：四張圖分別回答「有什麼、資料去哪、誰先誰後、現在在哪一格」。

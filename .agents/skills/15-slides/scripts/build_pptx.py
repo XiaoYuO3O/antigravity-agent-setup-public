@@ -14,10 +14,12 @@ import argparse
 from collections import deque
 from io import BytesIO
 import json
+import math
 from pathlib import Path
 import re
 import sys
 from typing import Any
+import unicodedata
 
 from PIL import Image, ImageOps
 from pptx import Presentation
@@ -111,6 +113,121 @@ THEMES: dict[str, dict[str, str]] = {
 MARKUP_PATTERN = re.compile(
     r"(\*\*.*?\*\*|==.*?==|\[PASS\].*?\[/PASS\]|\[FAIL\].*?\[/FAIL\]|\[WARN\].*?\[/WARN\])"
 )
+MARKER_STRIP_PATTERN = re.compile(r"\*\*|==|\[/?(?:PASS|FAIL|WARN)\]")
+
+# --- Text-fit estimation (PowerPoint never re-flows python-pptx output, so we estimate) ---
+# Natural single-spaced line height measured in PowerPoint renders (Noto Sans TC): ~1.2 em.
+LINE_HEIGHT_EM = 1.22
+# Wrapping breaks at word/punctuation boundaries, so real lines are slightly wider than glyph sums.
+WRAP_SLACK = 1.04
+TEXTBOX_MARGIN_X_IN = 0.10  # make_textbox left+right margins
+TEXTBOX_MARGIN_Y_IN = 0.06
+CELL_MARGIN_X_IN = 0.08
+CELL_MARGIN_Y_IN = 0.04
+
+
+def visible_text(text: Any) -> str:
+    return MARKER_STRIP_PATTERN.sub("", str(text))
+
+
+def _char_em(ch: str) -> float:
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 1.0
+    if ch.isupper() or ch.isdigit():
+        return 0.58
+    if ch == " ":
+        return 0.28
+    return 0.48
+
+
+def estimate_lines(text: Any, font_size: float, width_in: float) -> int:
+    width_pt = max(width_in, 0.1) * 72.0
+    total = 0
+    for segment in visible_text(text).split("\n"):
+        seg_pt = sum(_char_em(ch) for ch in segment) * font_size * WRAP_SLACK
+        total += max(1, math.ceil(seg_pt / width_pt))
+    return total
+
+
+def estimate_height_in(text: Any, font_size: float, width_in: float, line_spacing: float = 1.0) -> float:
+    return estimate_lines(text, font_size, width_in) * font_size * LINE_HEIGHT_EM * line_spacing / 72.0
+
+
+def estimate_paragraphs_height_in(
+    items: list[Any], font_size: float, width_in: float, line_spacing: float, space_after_pt: float
+) -> float:
+    h = sum(estimate_height_in(it, font_size, width_in, line_spacing) for it in items)
+    return h + space_after_pt * max(len(items) - 1, 0) / 72.0
+
+
+def fit_font_size(
+    items: list[Any],
+    base_size: int,
+    min_size: int,
+    width_in: float,
+    height_in: float,
+    line_spacing: float,
+    space_after_pt: float = 0.0,
+) -> int:
+    """Largest font size (<= base_size, >= min_size) whose estimated height fits the box."""
+    inner_w = width_in - TEXTBOX_MARGIN_X_IN
+    inner_h = height_in - TEXTBOX_MARGIN_Y_IN
+    size = base_size
+    while size > min_size:
+        spacing_scaled = space_after_pt * size / base_size
+        if estimate_paragraphs_height_in(items, size, inner_w, line_spacing, spacing_scaled) <= inner_h:
+            break
+        size -= 1
+    if size == min_size:
+        need = estimate_paragraphs_height_in(items, size, inner_w, line_spacing, space_after_pt * size / base_size)
+        if need > inner_h:
+            print(f"[WARN] 文字估計高度 {need:.2f} in 超出框高 {inner_h:.2f} in（已縮至 {min_size}pt），請精簡內容", file=sys.stderr)
+    return size
+
+
+def set_hanging_bullet(paragraph: Any, char: str, indent_in: float, color_hex: str | None = None) -> None:
+    """Native PowerPoint bullet with hanging indent so wrapped lines align with the first text character."""
+    pPr = paragraph._p.get_or_add_pPr()
+    emu = int(Inches(indent_in))
+    pPr.set("marL", str(emu))
+    pPr.set("indent", str(-emu))
+    for tag in ("a:buClr", "a:buFont", "a:buNone", "a:buChar", "a:buAutoNum"):
+        for old in pPr.findall(qn(tag)):
+            pPr.remove(old)
+    if color_hex:
+        bu_clr = OxmlElement("a:buClr")
+        srgb = OxmlElement("a:srgbClr")
+        srgb.set("val", color_hex.lstrip("#").upper())
+        bu_clr.append(srgb)
+        pPr.append(bu_clr)
+    bu_char = OxmlElement("a:buChar")
+    bu_char.set("char", char)
+    pPr.append(bu_char)
+
+
+def add_bullet_paragraphs(
+    tf: Any,
+    items: list[Any],
+    bullet: str,
+    font_name: str,
+    font_size: int,
+    palette: dict[str, str],
+    line_spacing: float,
+    space_after_pt: float,
+    base_color_key: str = "text",
+    bullet_color_key: str = "accent",
+) -> None:
+    indent_in = max(0.22, font_size * 1.25 / 72.0)
+    for idx, item in enumerate(items):
+        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+        p.space_after = Pt(space_after_pt)
+        p.line_spacing = line_spacing
+        add_formatted_runs(p, str(item), font_name, font_size, palette, base_color_key)
+        set_hanging_bullet(p, bullet, indent_in, palette.get(bullet_color_key))
+
+
+def strip_note_prefix(text: Any) -> str:
+    return re.sub(r"^\s*(?:註|注|Note)\s*[:：]\s*", "", str(text))
 
 
 def hex_to_rgb(hex_color: str) -> RGBColor:
@@ -323,8 +440,14 @@ def add_header_block(slide: Any, slide_spec: dict[str, Any], palette: dict[str, 
         title_top = 0.62
 
     title_text = slide_spec.get("title", "")
-    tf_title = make_textbox(slide, 0.75, title_top, 11.8, 0.68)
-    add_formatted_runs(tf_title.paragraphs[0], title_text, font_name, 28, palette, "text", base_bold=True)
+    # Keep the title on one line (the accent bar and subtitle sit right under it): shrink 28pt → 22pt.
+    title_size = 28
+    while title_size > 22 and estimate_lines(title_text, title_size, 11.8 - TEXTBOX_MARGIN_X_IN) > 1:
+        title_size -= 1
+    if estimate_lines(title_text, title_size, 11.8 - TEXTBOX_MARGIN_X_IN) > 1:
+        print(f"[WARN] 標題縮到 {title_size}pt 仍超過一行，請縮短：{visible_text(title_text)}", file=sys.stderr)
+    tf_title = make_textbox(slide, 0.75, title_top, 11.8, 0.68, anchor=MSO_ANCHOR.MIDDLE)
+    add_formatted_runs(tf_title.paragraphs[0], title_text, font_name, title_size, palette, "text", base_bold=True)
 
     bar_top = title_top + 0.66
     bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(bar_top), Inches(1.2), Inches(0.05))
@@ -357,14 +480,72 @@ def _populate_table(
     header_size: int = 15,
     cell_size: int = 13,
 ) -> float:
-    """Render a styled native table and return its bottom Y coordinate in inches."""
+    """Render a styled native table and return its (estimated) bottom Y coordinate in inches.
+
+    PowerPoint grows rows to fit wrapped text when it opens the file, so a fixed table height
+    under-reports the real bottom and later shapes (footnotes) overlap. We size columns by
+    content, estimate each row's wrapped height, and shrink fonts until the table fits.
+    """
     if not headers:
         return top
     n_rows = 1 + len(rows)
     n_cols = len(headers)
-    table_h = min(max_height, max(1.4, 0.52 * n_rows))
+    grid: list[list[str]] = [[str(h) for h in headers]] + [
+        [str(row[c]) if c < len(row) else "" for c in range(n_cols)] for row in rows
+    ]
+
+    # Column widths proportional to sqrt(content width), with a floor so no column starves.
+    weights = []
+    for c in range(n_cols):
+        col_chars = max(sum(_char_em(ch) for ch in visible_text(grid[r][c])) for r in range(n_rows))
+        weights.append(max(col_chars, 4.0) ** 0.5)
+    total_w = sum(weights)
+    floor = 0.6 / n_cols
+    fracs = [max(w / total_w, floor) for w in weights]
+    norm = sum(fracs)
+    col_widths = [width * f / norm for f in fracs]
+
+    min_row_h = 0.36
+
+    def row_heights(h_size: int, c_size: int) -> list[float]:
+        heights = []
+        for r in range(n_rows):
+            size = h_size if r == 0 else c_size
+            cell_hs = [
+                estimate_height_in(grid[r][c], size, col_widths[c] - 2 * CELL_MARGIN_X_IN) + 2 * CELL_MARGIN_Y_IN
+                for c in range(n_cols)
+            ]
+            heights.append(max(min_row_h, max(cell_hs)))
+        return heights
+
+    # Sparse tables read better with larger type: start up to 17pt and shrink until it fits.
+    h_size, c_size = max(header_size, 16), max(cell_size, 17)
+    heights = row_heights(h_size, c_size)
+    while sum(heights) > max_height and c_size > 10:
+        c_size -= 1
+        h_size = max(c_size, h_size - 1)
+        heights = row_heights(h_size, c_size)
+    # Spread spare vertical room so short tables still look airy (capped per row).
+    spare = max_height - sum(heights)
+    if spare > 0:
+        bonus = min(spare / n_rows, 0.30)
+        heights = [h + bonus for h in heights]
+    if sum(heights) > max_height:
+        print(f"[WARN] 表格估計高度 {sum(heights):.2f} in 超出可用 {max_height:.2f} in，請精簡表格文字", file=sys.stderr)
+    header_size, cell_size = h_size, c_size
+    table_h = sum(heights)
+
     table_shape = slide.shapes.add_table(n_rows, n_cols, Inches(left), Inches(top), Inches(width), Inches(table_h))
     table = table_shape.table
+    for c, cw in enumerate(col_widths):
+        table.columns[c].width = Inches(cw)
+    for r, rh in enumerate(heights):
+        table.rows[r].height = Inches(rh)
+    for r in range(n_rows):
+        for c in range(n_cols):
+            cell = table.cell(r, c)
+            cell.margin_left = cell.margin_right = Inches(CELL_MARGIN_X_IN)
+            cell.margin_top = cell.margin_bottom = Inches(CELL_MARGIN_Y_IN)
 
     for c_idx, h_text in enumerate(headers):
         cell = table.cell(0, c_idx)
@@ -483,13 +664,11 @@ def render_bullets_slide(slide: Any, spec: dict[str, Any], palette: dict[str, st
     has_image = bool(img_path and img_path.exists())
 
     text_width = 7.1 if has_image else 11.8
-    tf = make_textbox(slide, 0.75, content_top, text_width, 6.85 - content_top)
-
-    for idx, item in enumerate(spec.get("items", [])):
-        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
-        p.space_after = Pt(14)
-        p.line_spacing = 1.25
-        add_formatted_runs(p, f"▸  {item}", font_name, 19, palette, "text")
+    items = spec.get("items", [])
+    box_h = 6.85 - content_top
+    size = fit_font_size(items, 19, 13, text_width - 0.3, box_h, 1.25, 14)
+    tf = make_textbox(slide, 0.75, content_top, text_width, box_h)
+    add_bullet_paragraphs(tf, items, "▸", font_name, size, palette, 1.25, 14 * size / 19)
 
     if has_image and img_path is not None:
         add_rounded_card(slide, 8.15, content_top, 4.4, 6.65 - content_top, palette)
@@ -564,12 +743,10 @@ def render_two_column_slide(slide: Any, spec: dict[str, Any], palette: dict[str,
         tf_h = make_textbox(slide, left + 0.25, content_top + 0.38, col_w - 0.5, 0.52)
         add_formatted_runs(tf_h.paragraphs[0], heading, font_name, 21, palette, "text", base_bold=True)
 
-        tf_b = make_textbox(slide, left + 0.25, content_top + 0.98, col_w - 0.5, col_h - 1.15)
-        for idx, item in enumerate(items):
-            p = tf_b.paragraphs[0] if idx == 0 else tf_b.add_paragraph()
-            p.space_after = Pt(11)
-            p.line_spacing = 1.25
-            add_formatted_runs(p, f"•  {item}", font_name, 16, palette, "text")
+        body_h = col_h - 1.15
+        size = fit_font_size(items, 16, 11, col_w - 0.5 - 0.25, body_h, 1.25, 11)
+        tf_b = make_textbox(slide, left + 0.25, content_top + 0.98, col_w - 0.5, body_h)
+        add_bullet_paragraphs(tf_b, items, "•", font_name, size, palette, 1.25, 11 * size / 16, bullet_color_key=accent_key)
 
 
 def render_stat_slide(slide: Any, spec: dict[str, Any], palette: dict[str, str], font_name: str, _: Path) -> None:
@@ -609,7 +786,7 @@ def render_stat_slide(slide: Any, spec: dict[str, Any], palette: dict[str, str],
 
 def render_table_slide(slide: Any, spec: dict[str, Any], palette: dict[str, str], font_name: str, _: Path) -> None:
     content_top = add_header_block(slide, spec, palette, font_name)
-    footnote = spec.get("footnote")
+    footnote = strip_note_prefix(spec["footnote"]) if spec.get("footnote") else None
     max_h = (6.0 - content_top) if footnote else (6.75 - content_top)
     hl_rows = {int(i) for i in spec.get("highlight_rows", [])}
     bottom_y = _populate_table(
@@ -647,15 +824,26 @@ def render_exec_summary_slide(slide: Any, spec: dict[str, Any], palette: dict[st
             tf_v = make_textbox(slide, left + 0.2, cur_top + 0.18, card_w - 0.4, 0.72, anchor=MSO_ANCHOR.MIDDLE)
             add_formatted_runs(tf_v.paragraphs[0], str(kpi.get("value", "")), font_name, 34, palette, "highlight", base_bold=True)
 
-            tf_l = make_textbox(slide, left + 0.2, cur_top + 0.92, card_w - 0.4, 0.4)
-            add_formatted_runs(tf_l.paragraphs[0], str(kpi.get("label", "")), font_name, 15, palette, "text", base_bold=True)
+            inner_w = card_w - 0.4
+            label = str(kpi.get("label", ""))
+            # Prefer a one-line label: shrink to 12pt before allowing a wrap.
+            label_size = 15
+            while label_size > 12 and estimate_lines(label, label_size, inner_w - TEXTBOX_MARGIN_X_IN) > 1:
+                label_size -= 1
+            label_h = estimate_height_in(label, label_size, inner_w - TEXTBOX_MARGIN_X_IN) + TEXTBOX_MARGIN_Y_IN
+            label_top = cur_top + 0.92
+            tf_l = make_textbox(slide, left + 0.2, label_top, inner_w, label_h)
+            add_formatted_runs(tf_l.paragraphs[0], label, font_name, label_size, palette, "text", base_bold=True)
 
             detail = kpi.get("detail")
             if detail:
-                tf_d = make_textbox(slide, left + 0.2, cur_top + 1.32, card_w - 0.4, 0.62)
+                detail_top = label_top + label_h + 0.04
+                detail_h = cur_top + kpi_h - 0.10 - detail_top
+                detail_size = fit_font_size([detail], 13, 11, inner_w, detail_h, 1.15)
+                tf_d = make_textbox(slide, left + 0.2, detail_top, inner_w, detail_h)
                 p_d = tf_d.paragraphs[0]
                 p_d.line_spacing = 1.15
-                add_formatted_runs(p_d, str(detail), font_name, 13, palette, "muted")
+                add_formatted_runs(p_d, str(detail), font_name, detail_size, palette, "muted")
         cur_top += kpi_h + 0.25
 
     summary_items = spec.get("summary_items", [])
@@ -666,22 +854,28 @@ def render_exec_summary_slide(slide: Any, spec: dict[str, Any], palette: dict[st
         tf_h = make_textbox(slide, 1.0, cur_top + 0.14, 11.3, 0.42)
         add_formatted_runs(tf_h.paragraphs[0], heading, font_name, 17, palette, "accent", base_bold=True)
 
-        tf_b = make_textbox(slide, 1.0, cur_top + 0.58, 11.3, box_h - 0.7)
-        for idx, item in enumerate(summary_items):
-            p = tf_b.paragraphs[0] if idx == 0 else tf_b.add_paragraph()
-            p.space_after = Pt(8)
-            p.line_spacing = 1.2
-            add_formatted_runs(p, f"▸  {item}", font_name, 15, palette, "text")
+        body_h = box_h - 0.7
+        size = fit_font_size(summary_items, 19, 11, 11.3 - 0.3, body_h, 1.25, 10)
+        tf_b = make_textbox(slide, 1.0, cur_top + 0.58, 11.3, body_h)
+        add_bullet_paragraphs(tf_b, summary_items, "▸", font_name, size, palette, 1.25, 10 * size / 19)
 
 
 def render_table_analysis_slide(slide: Any, spec: dict[str, Any], palette: dict[str, str], font_name: str, _: Path) -> None:
     content_top = add_header_block(slide, spec, palette, font_name)
-    left_w = 6.95
-    right_left = 7.95
-    right_w = 4.633
+    insights = spec.get("insights", [])
+    ins_chars = sum(len(visible_text(f"{i.get('heading', '')}{i.get('body', '')}")) for i in insights[:3])
+    # Short takeaways get a narrower side column so the table can breathe.
+    right_w = 3.60 if ins_chars <= 70 else 4.633
+    right_left = 0.75 + 11.833 - right_w
+    left_w = right_left - 0.75 - 0.35
 
-    footnote = spec.get("footnote")
-    max_table_h = (6.05 - content_top) if footnote else (6.85 - content_top)
+    footnote = strip_note_prefix(spec["footnote"]) if spec.get("footnote") else None
+    fn_size = 11
+    fn_h = 0.0
+    if footnote:
+        fn_h = estimate_height_in(f"註：{footnote}", fn_size, left_w - TEXTBOX_MARGIN_X_IN, 1.15) + TEXTBOX_MARGIN_Y_IN
+    content_bottom = 6.90
+    max_table_h = (content_bottom - content_top - fn_h - 0.12) if footnote else (content_bottom - content_top)
     hl_rows = {int(i) for i in spec.get("highlight_rows", [])}
     bottom_y = _populate_table(
         slide,
@@ -698,25 +892,34 @@ def render_table_analysis_slide(slide: Any, spec: dict[str, Any], palette: dict[
         cell_size=13,
     )
     if footnote:
-        note_top = min(bottom_y + 0.12, 6.25)
-        tf_fn = make_textbox(slide, 0.75, note_top, left_w, 0.62)
+        note_top = bottom_y + 0.12
+        tf_fn = make_textbox(slide, 0.75, note_top, left_w, fn_h)
         p_fn = tf_fn.paragraphs[0]
         p_fn.line_spacing = 1.15
-        add_formatted_runs(p_fn, f"註：{footnote}", font_name, 12, palette, "muted")
+        add_formatted_runs(p_fn, f"註：{footnote}", font_name, fn_size, palette, "muted")
 
-    insights = spec.get("insights", [])
     if not insights:
         return
     n_ins = min(len(insights), 3)
-    avail_h = 6.85 - content_top
+    avail_h = content_bottom - content_top
     gap = 0.20
     ins_h = (avail_h - gap * (n_ins - 1)) / n_ins
 
-    for idx, ins in enumerate(insights[:3]):
-        top = content_top + idx * (ins_h + gap)
+    top = content_top
+    for ins in insights[:3]:
         tone = str(ins.get("tone", "accent"))
         border_key = tone if tone in ("accent", "highlight", "pass", "fail", "warn", "muted") else "accent"
-        add_rounded_card(slide, right_left, top, right_w, ins_h, palette, border_key=border_key)
+        heading = ins.get("heading", "")
+        body = ins.get("body", "")
+        inner = right_w - 0.4
+        head_size = fit_font_size([heading], 18, 14, inner, 0.80, 1.0)
+        head_h = estimate_height_in(heading, head_size, inner - TEXTBOX_MARGIN_X_IN) + TEXTBOX_MARGIN_Y_IN
+        fixed_h = 0.16 + (0.30 if ins.get("badge") else 0) + head_h + 0.06 + 0.16
+        body_size = fit_font_size([body], 16, 11, inner, ins_h - fixed_h, 1.25)
+        body_need = estimate_height_in(body, body_size, inner - TEXTBOX_MARGIN_X_IN, 1.25) + TEXTBOX_MARGIN_Y_IN
+        # Card hugs its content (no tall empty boxes), but never exceeds its share of the column.
+        card_h = min(ins_h, fixed_h + body_need + 0.10)
+        add_rounded_card(slide, right_left, top, right_w, card_h, palette, border_key=border_key)
 
         cur_y = top + 0.16
         badge = ins.get("badge")
@@ -725,27 +928,42 @@ def render_table_analysis_slide(slide: Any, spec: dict[str, Any], palette: dict[
             add_formatted_runs(tf_b.paragraphs[0], str(badge), font_name, 12, palette, border_key, base_bold=True)
             cur_y += 0.30
 
-        tf_h = make_textbox(slide, right_left + 0.2, cur_y, right_w - 0.4, 0.42)
-        add_formatted_runs(tf_h.paragraphs[0], ins.get("heading", ""), font_name, 16, palette, "text", base_bold=True)
-        cur_y += 0.44
+        tf_h = make_textbox(slide, right_left + 0.2, cur_y, right_w - 0.4, head_h)
+        add_formatted_runs(tf_h.paragraphs[0], heading, font_name, head_size, palette, "text", base_bold=True)
+        cur_y += head_h + 0.06
 
-        tf_body = make_textbox(slide, right_left + 0.2, cur_y, right_w - 0.4, top + ins_h - cur_y - 0.12)
+        body_h = top + card_h - cur_y - 0.12
+        tf_body = make_textbox(slide, right_left + 0.2, cur_y, right_w - 0.4, body_h)
         p_body = tf_body.paragraphs[0]
         p_body.line_spacing = 1.25
-        add_formatted_runs(p_body, ins.get("body", ""), font_name, 14, palette, "muted")
+        add_formatted_runs(p_body, body, font_name, body_size, palette, "muted")
+        top += card_h + gap
 
 
 def render_process_caveat_slide(slide: Any, spec: dict[str, Any], palette: dict[str, str], font_name: str, _: Path) -> None:
     content_top = add_header_block(slide, spec, palette, font_name)
     steps = spec.get("steps", [])
     callout_text = spec.get("callout_text")
-    steps_h = (5.75 - content_top) if callout_text else (6.80 - content_top)
+    max_steps_h = (5.75 - content_top) if callout_text else (6.80 - content_top)
+    steps_h = max_steps_h
+    callout_top = 5.95
 
     if steps:
         count = min(len(steps), 4)
         total_w = 11.833
         gap = 0.24
         card_w = (total_w - gap * (count - 1)) / count
+        inner_w0 = card_w - 0.44 - TEXTBOX_MARGIN_X_IN
+        avail_body = max_steps_h - 0.80 - 0.54 - 0.14
+        # One body size for every card (largest that fits all), then shrink cards to the tallest content.
+        body_size = min(fit_font_size([st.get("body", "")], 19, 11, card_w - 0.44, avail_body, 1.3) for st in steps[:4])
+        need = 0.0
+        for st in steps[:4]:
+            hh = max(estimate_height_in(st.get("heading", ""), 18, inner_w0) + TEXTBOX_MARGIN_Y_IN, 0.48)
+            bh = estimate_height_in(st.get("body", ""), body_size, inner_w0, 1.3) + TEXTBOX_MARGIN_Y_IN
+            need = max(need, 0.80 + hh + 0.06 + bh + 0.30)
+        steps_h = min(max_steps_h, max(need, 3.0))
+        callout_top = content_top + steps_h + 0.25
         for idx, st in enumerate(steps[:4]):
             left = 0.75 + idx * (card_w + gap)
             add_rounded_card(slide, left, content_top, card_w, steps_h, palette)
@@ -761,19 +979,28 @@ def render_process_caveat_slide(slide: Any, spec: dict[str, Any], palette: dict[
             p_num.alignment = PP_ALIGN.CENTER
             add_formatted_runs(p_num, badge_num, font_name, 15, palette, "table_header_text", base_bold=True)
 
-            tf_h = make_textbox(slide, left + 0.22, content_top + 0.80, card_w - 0.44, 0.48)
-            add_formatted_runs(tf_h.paragraphs[0], st.get("heading", ""), font_name, 18, palette, "text", base_bold=True)
+            heading = st.get("heading", "")
+            inner_w = card_w - 0.44 - TEXTBOX_MARGIN_X_IN
+            head_size = 18
+            while head_size > 15 and estimate_lines(heading, head_size, inner_w) > 1:
+                head_size -= 1
+            head_h = estimate_height_in(heading, head_size, inner_w) + TEXTBOX_MARGIN_Y_IN
+            tf_h = make_textbox(slide, left + 0.22, content_top + 0.80, card_w - 0.44, head_h)
+            add_formatted_runs(tf_h.paragraphs[0], heading, font_name, head_size, palette, "text", base_bold=True)
 
-            tf_b = make_textbox(slide, left + 0.22, content_top + 1.32, card_w - 0.44, steps_h - 1.48)
+            body = st.get("body", "")
+            body_top = content_top + 0.80 + max(head_h, 0.48) + 0.06
+            body_h = content_top + steps_h - 0.14 - body_top
+            tf_b = make_textbox(slide, left + 0.22, body_top, card_w - 0.44, body_h)
             p_b = tf_b.paragraphs[0]
-            p_b.line_spacing = 1.25
-            add_formatted_runs(p_b, st.get("body", ""), font_name, 14, palette, "muted")
+            p_b.line_spacing = 1.3
+            add_formatted_runs(p_b, body, font_name, body_size, palette, "muted")
 
     if callout_text:
         _add_callout_bar(
             slide,
             0.75,
-            5.95,
+            callout_top,
             11.833,
             0.95,
             spec.get("callout_label", "提醒與限制"),
@@ -806,12 +1033,10 @@ def render_decision_summary_slide(slide: Any, spec: dict[str, Any], palette: dic
         tf_h = make_textbox(slide, left + 0.2, content_top + 0.34, col_w - 0.4, 0.48)
         add_formatted_runs(tf_h.paragraphs[0], heading, font_name, 19, palette, tone_key, base_bold=True)
 
-        tf_b = make_textbox(slide, left + 0.2, content_top + 0.88, col_w - 0.4, col_h - 1.04)
-        for idx, item in enumerate(items):
-            p = tf_b.paragraphs[0] if idx == 0 else tf_b.add_paragraph()
-            p.space_after = Pt(11)
-            p.line_spacing = 1.25
-            add_formatted_runs(p, f"•  {item}", font_name, 14, palette, "text")
+        body_h = col_h - 1.04
+        size = fit_font_size(items, 18, 10, col_w - 0.4 - 0.22, body_h, 1.25, 12)
+        tf_b = make_textbox(slide, left + 0.2, content_top + 0.88, col_w - 0.4, body_h)
+        add_bullet_paragraphs(tf_b, items, "•", font_name, size, palette, 1.25, 12 * size / 18, bullet_color_key=tone_key)
 
 
 def render_full_image_slide(slide: Any, spec: dict[str, Any], palette: dict[str, str], font_name: str, base_dir: Path) -> None:
@@ -830,6 +1055,26 @@ def render_full_image_slide(slide: Any, spec: dict[str, Any], palette: dict[str,
         add_formatted_runs(tf.paragraphs[0], str(caption), font_name, 16, palette, "text")
 
 
+def render_diagram_slide(slide: Any, spec: dict[str, Any], palette: dict[str, str], font_name: str, base_dir: Path) -> None:
+    """Header + one large diagram image (e.g. system architecture) + optional footnote."""
+    content_top = add_header_block(slide, spec, palette, font_name)
+    footnote = strip_note_prefix(spec["footnote"]) if spec.get("footnote") else None
+    bottom = 6.90
+    fn_size = 11
+    fn_h = 0.0
+    if footnote:
+        fn_h = estimate_height_in(f"註：{footnote}", fn_size, 11.833 - TEXTBOX_MARGIN_X_IN, 1.15) + TEXTBOX_MARGIN_Y_IN
+    img_h = bottom - content_top - (fn_h + 0.08 if footnote else 0)
+    img_path = resolve_asset_path(spec.get("image"), base_dir)
+    if img_path and img_path.exists():
+        add_picture_fit(slide, img_path, 0.75, content_top, 11.833, img_h)
+    if footnote:
+        tf_fn = make_textbox(slide, 0.75, bottom - fn_h, 11.833, fn_h)
+        p_fn = tf_fn.paragraphs[0]
+        p_fn.line_spacing = 1.15
+        add_formatted_runs(p_fn, f"註：{footnote}", font_name, fn_size, palette, "muted")
+
+
 RENDERERS = {
     "title": render_title_slide,
     "section": render_section_slide,
@@ -845,6 +1090,7 @@ RENDERERS = {
     "process_caveat": render_process_caveat_slide,
     "decision_summary": render_decision_summary_slide,
     "full_image": render_full_image_slide,
+    "diagram": render_diagram_slide,
 }
 
 
