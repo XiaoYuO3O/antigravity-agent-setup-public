@@ -69,8 +69,8 @@ description: >-
    - 若尚未 `git init`，先告知並確認是否初始化。
    - 若位於雲端同步資料夾且含 `.git`，提交前先警告風險並建議推送後搬家至本機硬碟。
    - 若 `workspace_doctor.py` 回報 `[阻擋]`（殘留 `.lock`、HEAD 損毀、機密檔被追蹤），**立即停止提交並先排除阻擋**。
-2. **提交前機密檢查**：
-   - 檢視 `git status` 與 `git diff --cached`，確認零 `.env`、API Key、OAuth Token、Cookie、私密錄音、超大暫存檔或學生真實姓名欄位；必要時先補進 `.gitignore`。
+2. **提交前機密與大檔檢查**：
+   - 檢視 `git status` 與 `git diff --cached`，確認零 `.env`、API Key、OAuth Token、Cookie、私密錄音、學生真實姓名欄位，以及模型權重（`.safetensors`、`.gguf`、`.pt`、`.pth`、`.onnx`）、資料庫（`.db`、`.sqlite`、`.sqlite3`）、資料集（`data/`、`models/`）或超大暫存檔；必要時補進 `.gitignore`，**被排除之非私密大檔改存 Google Drive 對應專案資料夾以保證專案完整**。
 3. **提交與推送**：
    - 若有待提交變更，使用清楚的繁體中文訊息執行 `git commit -m "<摘要>"`。
    - 若已設定遠端，執行 `git push`（無上游分支時用 `git push -u origin <目前分支>`）。

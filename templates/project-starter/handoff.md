@@ -7,6 +7,7 @@
 - **Windows 專案路徑（本機）**：`C:\Users\USER\Projects\<repo_name>`
 - **macOS 專案路徑（本機）**：`~/Projects/<repo_name>`
 - **Obsidian 跨機駕駛艙（Google Drive）**：`<Obsidian Vault>/01-專案與主題 (Projects)/<專案名稱>-駕駛艙.md`
+- **Google Drive 專案資料夾（非私密大檔／交付物，無則填「無」）**：Windows `g:\我的雲端硬碟\Ai agent\<專案名稱>\` ｜ macOS `~/Library/CloudStorage/GoogleDrive-<email>/My Drive/Ai agent/<專案名稱>/`
 - **GitHub 私有倉庫**：`https://github.com/XiaoYuO3O/<repo_name>`
 - **最後更新時間**：`YYYY-MM-DD HH:MM（Win/Mac｜更新摘要）`
 
