@@ -45,7 +45,7 @@ REF_DEF_RE = re.compile(
 
 # Valid verifiable source patterns inside a reference entry
 SOURCE_RE = re.compile(
-    r"(https?://[^\s)\]>\"'`]+|\bdoi:\s*10\.\d{4,9}/\S+|\barXiv:\s*\d{4}\.\d{4,5}(?:v\d+)?\b)",
+    r"(https?://[^\s)\]>\"'`]+|\bdoi:\s*10\.\d{4,9}/\S+|\barXiv:\s*\d{4}\.\d{4,5}(?:v\d+)?\b|\b(?:US|EP|WO|TW|CN|JP|KR)\s*[IMD]?\d[\d,/\-]{4,}\s*[A-Z]\d?\b)",
     re.IGNORECASE,
 )
 
@@ -75,7 +75,7 @@ SURVEY_HEADING_RE = re.compile(
 )
 CARD_HEADING_RE = re.compile(r"^\s*###\s*\[(\d{1,3})\]\s+(.+)$")
 EVIDENCE_RE = re.compile(
-    r"(?:\bp\.?\s*\d+|\bpp\.?\s*\d+|第\s*\d+\s*頁|\d+\s*頁|\b(?:Section|Sec\.?|Table|Tab\.?|Figure|Fig\.?|Appendix|Algorithm)\s*[A-Za-z0-9.]+|表\s*\d+|圖\s*\d+|第\s*[0-9一二三四五六七八九十]+\s*[章節]|原文未載)",
+    r"(?:\bp\.?\s*\d+|\bpp\.?\s*\d+|第\s*\d+\s*頁|\d+\s*頁|\b(?:Section|Sec\.?|Table|Tab\.?|Figure|Fig\.?|Appendix|Algorithm|Claims?)\s*[A-Za-z0-9.]+|表\s*\d+|圖\s*\d+|請求項\s*\d+|第\s*[0-9一二三四五六七八九十]+\s*[章節]|原文未載)",
     re.IGNORECASE,
 )
 
@@ -240,7 +240,7 @@ def verify_file(
         for ref_id in sorted(ref_has_source):
             if not ref_has_source[ref_id]:
                 defects.append(
-                    f"{path.name}:{ref_lines[ref_id]}: 參考文獻 [{ref_id}] 缺少真實來源（需含 http(s)://、doi: 或 arXiv:）"
+                    f"{path.name}:{ref_lines[ref_id]}: 參考文獻 [{ref_id}] 缺少真實來源（需含 http(s)://、doi:、arXiv: 或專利號）"
                 )
 
     stats["refs"] = len(ref_has_source)

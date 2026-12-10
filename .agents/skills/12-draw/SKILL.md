@@ -1,26 +1,26 @@
 ---
 name: 12-draw
 description: >-
-  在 AntiGravity 2 規劃與產生圖片（使用內建 Nano Banana 2.1 image-generator），
+  在 AntiGravity 2 規劃與產生圖片（專屬使用內建 Nano Banana 3 image-generator；其他 Agent 依各自方式產圖），
   涵蓋教材插圖、無字簡報底圖、角色三視圖、Sprite Sheet 圖像素材與策略概念圖。
   當使用者說生圖、畫圖、教材插圖或視覺素材時使用。
-  Don't use for technical architecture/workflow diagrams (use visual-explain Mermaid),
+  Don't use for technical architecture/workflow diagrams (use visual-explain),
   exact quantitative data charts (use Python matplotlib), or full slide decks (use 15-slides).
 ---
 
-# 生圖工作流（`12-draw`｜內建 Nano Banana 2.1）
+# 生圖工作流（`12-draw`｜AntiGravity 專屬內建 Nano Banana 3）
 
 ## 觸發詞與負向邊界
 - **適用觸發**：`生圖`、`畫圖`、`產生一張圖`、`教材插圖`、`視覺素材`、`角色三視圖`、`無字底圖`
 - **不適用情境（負向邊界）**：
-  - 系統架構圖、前後對照圖、操作時序圖 → 使用 **`visual-explain`**（Mermaid，零文字亂碼且可編輯）。
+  - 系統架構圖、前後對照圖、操作時序圖 → 使用 **`visual-explain`**（依其第四節呈現，不在對話貼 Mermaid）。
   - 精準座標折線圖、K 線量化圖、統計長條圖 → 使用 Python（`matplotlib`）程式繪圖。
   - 完整多頁簡報製作 → 使用 **`15-slides`**（本技能僅作為 `15-slides` 的底圖與圖示素材子步驟）。
 
 ---
 
 ## 生圖核心規範
-1. **生圖引擎**：一律使用 **內建 Nano Banana 2.1**（由 Agent 內建 `image-generator` 工具直接呼叫），**無需 API 金鑰**，不走外部 OpenAI 或第三方付費生圖 API。
+1. **生圖引擎**：此為 **AntiGravity 專屬**生圖引擎（透過內建 `image-generator` 呼叫 **Nano Banana 3**），圖片來源皆優先由此模型產生、**無需 API 金鑰**，不走外部 OpenAI 或第三方付費生圖 API；其他沒有 Nano Banana 3 的 Agent（如 Claude Code／Codex／OpenCode）改依各自支援方式（如 SVG／Python 繪圖或既有圖像工具）產圖。
 2. **額度說明**：使用使用者訂閱的生圖配額池（與 Gemini App 每日額度、開發者 API 皆獨立）。
 3. **輸出路徑**：將產出圖片儲存至當前專案的 `output/`（或簡報素材 `assets/`）目錄，完成後回報可點擊之絕對檔案路徑。
 4. **無字底圖鐵律（中文防亂碼）**：

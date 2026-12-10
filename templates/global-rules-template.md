@@ -6,6 +6,8 @@
 - **Git 預設作者**：`<GITHUB_USERNAME>` / `<GIT_EMAIL>`
 - **新專案 GitHub 預設權限**：**私有（`--private`）**，公開前必先徵得使用者確認
 - **跨機設定庫（`chezmoi`，選用）**：`<DOTFILES_REPO_URL>`
+- **圖解呈現（對話不放 Mermaid）**：Claude Code 桌面版、Remote Control 與手機都不渲染 Mermaid 程式碼區塊（2026-12-10 使用者第二次回報）；對話中要畫圖，依 `visual-explain` 第四節改用各 Agent 對應視覺方式——**AntiGravity 專屬**可用內建 Google 生圖模型 **Nano Banana 3**（`image-generator`）產圖或 `generative_ui` 內嵌呈現；**Claude Code** 用內嵌視覺化（`mcp__visualize__show_widget`）或圖片檔（`SendUserFile`）；其他無 Nano Banana 3 之 Agent 依各自方式產圖或改純文字圖。Mermaid 只寫進會渲染的檔案（Obsidian、GitHub、`specs/規格.md`）。
+- **Windows 路徑寫法防呆**：在 Python 程式碼（含 bash heredoc 內嵌的 Python）的字串裡寫 Windows 路徑，一律用正斜線（如 `C:/Users/<USER>/Projects`）或 raw string（`r"..."`）；反斜線會被當成跳脫字元，`\U` 開頭直接 `SyntaxError`（unicodeescape）。
 
 ## 跨平台 Obsidian Vault 路徑（依優先順序，選用）
 1. **雲端跨機同步 Vault（優先使用，若有）**：
@@ -33,6 +35,7 @@
 - **單一真理來源（避免雙寫飄移）**：慢變動固定架構寫在 `CLAUDE.md` / `AGENTS.md` / `ANTIGRAVITY.md`；跨 Agent 交接寫在 `handoff.md`；快變動進度、決策與**踩坑紀錄**寫在 Obsidian 駕駛艙（進度紀錄超過 **30 行**時，收工自動將舊紀錄歸檔至 `<專案名稱>-歷史日誌.md`）。
 - **教育 App 強制「去識別化」鐵律**：凡開發教學互動網頁／遊戲並串接雲端資料庫，學生端一律**只收集「班級＋座號」**（如 `71533`），**嚴禁收集學生真實姓名**。
 - **工作目錄選擇防呆（Git 專案不放雲端硬碟）**：凡用 Git 版控的專案，程式碼與 `.git` 一律建於本機硬碟（macOS `~/Projects/<repo>`、Windows `C:\Users\<USER>\Projects\<repo>`），**跨電腦只透過 GitHub 同步**（收工 push；開工工作樹乾淨且純粹落後時自動 `pull --ff-only`）；雲端硬碟只放 Obsidian Vault、簡報等交付物與私有設定備份。開工時若發現專案位於雲端同步資料夾且含 `.git`，先停下說明風險並提議搬到本機。
+- **實驗室 Coding Style（大檔不進 Git、非私密大檔存雲端硬碟）**：模型權重（`.safetensors`、`.gguf`、`.pt`、`.pth`、`.onnx`）、資料庫檔（`.db`、`.sqlite`、`.sqlite3`）與資料集（`data/`、`models/`）嚴禁進 Git Repo，Repo 只放程式碼、設定檔、下載腳本與資料庫 schema／migration；被排除之非私密大檔須在保證專案完整下改存雲端硬碟對應專案資料夾（私密受訪錄音與未去識別化個資仍嚴禁放雲端同步資料夾）。
 
 ## 五層工程與品質門禁準則（Prompt → Context → Harness → Loop → Graph）
 - **先驗收再動工、完成由檢查決定**：新專案或大功能先經 `rdq` 寫出是非可判定的凍結版 `rubric.md`（禁用模糊形容詞）與檢核腳本；**未跑過程式化檢核取得 Exit Code `0` 前，嚴禁口頭宣布完成**。

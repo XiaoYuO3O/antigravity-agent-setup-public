@@ -18,6 +18,7 @@
 | `.claude/agents/rubric-reviewer.md` | Harness（獨立審查） | **建議**：唯讀空白視窗子代理，只挑錯不改檔 |
 | `.claude/rules/readonly-assets.md` | Context（條件規則） | **按需**：以 `paths:` 指定路徑觸發，不佔常駐視窗 |
 | `scripts/run_loop.py` | Loop（自動修復迴圈） | **按需**：需反覆檢核→修復時啟用（四道停止上限＋三檔稽核） |
+| `.mcp.example.json` | Context / Harness（專案級 MCP） | **按需**：複製為 `.mcp.json` 掛載高工具量官方 MCP（Playwright／唯讀 GitHub），不吃全域視窗 |
 
 ## 平台注意與限制
 - **原生 Windows 無內建沙箱**：執行外部來源或高風險自動化指令時，請改在 **WSL2** 內執行（`.claude/settings.json` 仍可強制 `deny` 與 `ask` 攔截）。

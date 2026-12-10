@@ -1,0 +1,26 @@
+{
+  "_notes": [
+    "選配專案級 MCP 範本（高工具量 MCP 僅按需掛載於專案根目錄，不塞進全域設定檔以免撐爆 Context Window）。",
+    "使用方式：複製為專案根目錄 `.mcp.json` 後按需保留所需項目，並確認 `.mcp.json` 不含任何真實 Token（或加入 `.gitignore`）。",
+    "權限紅線：GitHub MCP 僅限帶入最小權限之唯讀 Fine-grained PAT（Contents/Issues/Pull requests/Actions: Read-only），嚴禁開放寫入或刪除權限，嚴禁將 PAT 寫死於檔案或提交進 Git。",
+    "跨平台提示：Windows 執行 npx 須保留 `cmd /c` 避免 spawn EINVAL；macOS／Linux 請將 `playwright.command` 改為 `npx`，`args` 改為 `[\"-y\", \"@playwright/mcp@latest\"]`。"
+  ],
+  "mcpServers": {
+    "playwright": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@playwright/mcp@latest"
+      ]
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_READONLY_PAT}"
+      }
+    }
+  }
+}
