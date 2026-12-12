@@ -3,9 +3,9 @@ name: visual-explain
 description: >-
   Explains concepts, tools, workflows, project repos, existing architectures, or upgrade diffs in two tiers.
   Light (default): a seven-part walkthrough — one-line definition with a role-per-component analogy,
-  one big-picture diagram plus up to two supporting diagrams (rendered via AntiGravity's built-in
-  Nano Banana 3 image-generator / generative_ui, or each agent's inline visual / image file;
-  chat never shows raw Mermaid), what the thing itself did, a component table with a
+  one big-picture diagram plus up to two supporting diagrams (AntiGravity MUST render via built-in
+  Nano Banana 3 `image-generator` subagent—never `generative_ui` or ASCII fallback; if in read-only Plan Mode,
+  must exit Plan Mode first to generate images; chat never shows raw Mermaid), what the thing itself did, a component table with a
   "how it relates to you" column, a three-beat scenario, how to run or demo it, and a quick-lookup
   table with one-line summary and caveats. Heavy: the Light definition and lookup table plus four
   mandatory diagrams (system architecture, data flow, sequence, state machine). All diagrams stay
@@ -123,13 +123,13 @@ description: >-
 
 | Agent 環境 | 對話呈現方式 | 備註 |
 | :--- | :--- | :--- |
-| **AntiGravity（專屬）** | 優先運用內建 Google 生圖模型 **Nano Banana 3**（透過內建 `image-generator` 製作圖形作為圖片來源），或以內建 `generative_ui`（HTML/SVG Artifact＋`<agent-embed>`）內嵌視覺化；無法建立檔案時（如唯讀規劃模式）退回窄版純文字圖 | Nano Banana 3 生圖後必讀圖檢查關鍵文字無亂碼 |
+| **AntiGravity（專屬）** | **強制**使用內建 Google 生圖模型 **Nano Banana 3**（呼叫 `invoke_subagent(TypeName="image-generator", ...)`）產出真實圖片，交付前必以 `read_file` 讀圖確認繁體中文關鍵文字無亂碼、不切字，再於對話呈現圖片（`![標題](file:///...)`）；**嚴禁**以 `generative_ui` 或窄版純文字框線圖替代。若當下處於唯讀規劃模式（Plan Mode），**必須先 `exit_plan_mode` 切入執行階段呼叫 `image-generator`**；僅當 `image-generator` 實跑報錯或配額耗盡時，才可回報失敗原因並詢問使用者（絕不靜默降級） | 必先以 `read_file` 讀圖品管；圖片僅存對話 artifact 目錄或被 Git 排除之 `outputs/` |
 | **Claude Code** | ① **內嵌視覺化**：用 `mcp__visualize__show_widget`（先靜默呼叫 `mcp__visualize__read_me` 再用 SVG 畫；一次一張圖，圖間寫一句說明）<br>② **圖片檔**：使用者可能在 Remote Control／手機看時，同一份標記另存 `.svg` 用 `SendUserFile`（`display: "render"`）送出，多張一次送 | 無 Nano Banana 3；兩者皆不可用時改窄版純文字圖 |
 | **其他 Agent（Codex／OpenCode 等）** | 無 Nano Banana 3 時依各自支援方式產圖（SVG／PNG 存至被 Git 排除的 `outputs/`）；皆不可用時改用**窄版純文字框線圖**（由上往下、每行 ≤ 30 個全形字寬）或表格 | 無法確定對話會渲染 Mermaid 時絕不賭 Mermaid |
 
 - **SVG vs PNG 統一分流口徑**：
   - **輕量架構／概念圖（非 AntiGravity）**：直接輸出 `.svg` 即可（本機 ffmpeg 沒有 SVG 解碼器，不必轉 PNG）。
-  - **高密度數據／報表決策圖（如 `08-firebase` 階段 0 三張對照圖）**：Claude Code／其他 Agent 先出 `.svg` 再用無頭瀏覽器轉 2x `.png` 並先讀圖確認不切字再傳；AntiGravity 則可用 **Nano Banana 3**（`image-generator`）產圖或走 SVG→2x PNG，交付前一律讀圖確認數字與文字無誤。
+  - **高密度數據／報表決策圖（如 `08-firebase` 階段 0 三張對照圖）**：Claude Code／其他 Agent 先出 `.svg` 再用無頭瀏覽器轉 2x `.png` 並先讀圖確認不切字再傳；AntiGravity 一律強制使用 **Nano Banana 3**（`image-generator`）產圖，交付前一律以 `read_file` 讀圖確認數字與文字無誤。
 - **圖片檔做法（同一份標記兩用）**：內嵌版用內建類別（`c-teal`、`c-purple`、`c-gray`、`th`、`ts`、`arr`）；檔案版沿用同一份標記，在檔頭加 `<style>` 定義這些類別的淺色配色、白底 `<rect>` 與中文字型（`Microsoft JhengHei`、`PingFang TC`、`Noto Sans TC`），箭頭 marker 改用固定色；`width`／`height` 設為 `viewBox` 的 2 倍讓手機看得清楚。存到專案被 Git 排除的 `outputs/`（或 scratchpad）。
 - 第三節的簡潔紅線不論哪種呈現方式都適用（SVG 與生成圖也一樣：節點 ≤ 8、文字 ≤ 12 字）。
 
@@ -144,7 +144,7 @@ Mermaid 原始碼只寫進會渲染的檔案（Obsidian 筆記、GitHub 上的 M
 - [ ] 第一行已標明「輕量」或「重工」。
 - [ ] 圖中檔名、指令、參數、數字皆已讀取真實檔案或用指令算過，無憑空腦補；過時文件已點出。
 - [ ] 每張圖都在第三節上限內（節點、線、參與者、狀態、字數），且有標題與「怎麼讀」。
-- [ ] 對話回覆沒有 Mermaid 程式碼區塊；已依執行中的 Agent 以對應視覺方式呈現（AntiGravity 用 Nano Banana 3 生圖或 `generative_ui`；Claude Code 用內嵌視覺化並視需要以 `SendUserFile` 送 `.svg`；其他 Agent 用各自產圖方式或窄版純文字圖）。
+- [ ] 對話回覆沒有 Mermaid 程式碼區塊；已依執行中的 Agent 以對應視覺方式呈現（AntiGravity **已實際呼叫 `image-generator`（Nano Banana 3）產出圖片並以 `read_file` 讀圖確認無亂碼**，未以 `generative_ui` 或純文字框線圖取代；Claude Code 用內嵌視覺化並視需要以 `SendUserFile` 送 `.svg`；其他 Agent 用各自產圖方式或窄版純文字圖）。
 - [ ] 寫入檔案的 Mermaid 只用通用圖型、特殊字元已加雙引號、零 HTML 標籤。
 - [ ] 輕量：七段都有（第 3、6 段不適用時已省略）；圖 ≤ 3 張；組成表有「跟你的關係」欄；已點出使用者在圖上的位置。
 - [ ] 重工：另含系統架構、資料流向、時序流程、狀態機四張圖（不適用者已寫理由），每張有「怎麼讀」。

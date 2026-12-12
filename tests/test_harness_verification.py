@@ -79,6 +79,18 @@ harness_audit = _load_module(
     "harness_audit",
     REPO_ROOT / ".agents" / "skills" / "weekly-harness-review" / "scripts" / "harness_audit.py",
 )
+ag_pre_tool_guard = _load_module(
+    "ag_pre_tool_guard",
+    REPO_ROOT / "templates" / "project-starter" / ".agents" / "hooks" / "pre_tool_guard.py",
+)
+ag_stop_check = _load_module(
+    "ag_stop_check",
+    REPO_ROOT / "templates" / "project-starter" / ".agents" / "hooks" / "stop_check.py",
+)
+init_project_harness = _load_module(
+    "init_project_harness",
+    REPO_ROOT / "scripts" / "init_project_harness.py",
+)
 
 
 def _init_temp_git_repo(repo_dir: Path) -> None:
@@ -938,6 +950,349 @@ class TestAuditEnv(unittest.TestCase):
                 rep_ok = audit_env.collect_audit()
                 self.assertTrue(rep_ok["core"]["python3"]["meets_min"])
                 self.assertNotIn("python3", rep_ok["missing_core"])
+
+
+class TestAntigravityHooks(unittest.TestCase):
+    def test_hooks_json_schema_and_script_paths(self) -> None:
+        agents_dir = REPO_ROOT / "templates" / "project-starter" / ".agents"
+        hooks_json = agents_dir / "hooks.json"
+        data = json.loads(hooks_json.read_text(encoding="utf-8"))
+        self.assertIsInstance(data, dict)
+
+        pre_handlers = []
+        stop_handlers = []
+        for group in data.values():
+            self.assertIsInstance(group, dict)
+            if "PreToolUse" in group:
+                self.assertIsInstance(group["PreToolUse"], list)
+                for entry in group["PreToolUse"]:
+                    self.assertIn("matcher", entry)
+                    self.assertIsInstance(entry.get("hooks"), list)
+                    pre_handlers.extend(entry["hooks"])
+            if "Stop" in group:
+                self.assertIsInstance(group["Stop"], list)
+                for entry in group["Stop"]:
+                    # AntiGravity Stop hook MUST be flat (no nested "hooks" wrapper)
+                    self.assertNotIn("hooks", entry)
+                    self.assertIn("command", entry)
+                    stop_handlers.append(entry)
+
+        self.assertGreaterEqual(len(pre_handlers), 1)
+        self.assertGreaterEqual(len(stop_handlers), 1)
+        for handler in pre_handlers + stop_handlers:
+            cmd_parts = handler["command"].split()
+            script_rel = cmd_parts[-1]
+            self.assertTrue(script_rel.startswith("hooks/"), handler["command"])
+            self.assertTrue((agents_dir / script_rel).is_file(), script_rel)
+
+    def test_pre_tool_guard_deny_force_ask_allow_and_anti_bypass(self) -> None:
+        guard_script = (
+            REPO_ROOT / "templates" / "project-starter" / ".agents" / "hooks" / "pre_tool_guard.py"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def eval_case(tool_name: str, args: dict) -> dict:
+                return ag_pre_tool_guard.evaluate_pre_tool(
+                    {"toolCall": {"name": tool_name, "args": args}},
+                    root,
+                )
+
+            # 1) deny: sensitive files & readonly assets & destructive commands
+            for p in (".env", ".env.local", "certs/cert.pem", "keys/proj-firebase-adminsdk-abc.json"):
+                res = eval_case("read_file", {"Path": p})
+                self.assertEqual(res["decision"], "deny", (p, res))
+            for p in ("Clipping/a.md", "創作庫/b.md"):
+                res = eval_case("write_file", {"Path": p})
+                self.assertEqual(res["decision"], "deny", (p, res))
+            for cmd in ("git push --force origin main", "git push -f", "rm -rf /"):
+                res = eval_case("run_command", {"CommandLine": cmd})
+                self.assertEqual(res["decision"], "deny", (cmd, res))
+
+            # 2) force_ask: high-impact commands
+            for cmd in (
+                "git push origin main",
+                "git reset --hard HEAD~1",
+                "gh repo create demo --private",
+                "firebase deploy --only hosting",
+            ):
+                res = eval_case("run_command", {"CommandLine": cmd})
+                self.assertEqual(res["decision"], "force_ask", (cmd, res))
+
+            # 3) allow: safe workspace reads/writes & deterministic checks
+            for tool_name, args in (
+                ("read_file", {"Path": ".env.example"}),
+                ("read_file", {"Path": "Clipping/a.md"}),
+                ("edit_file", {"Path": "src/app.py"}),
+                ("run_command", {"CommandLine": "python scripts/workspace_doctor.py"}),
+                ("run_command", {"CommandLine": "python3 scripts/check_skills.py --all"}),
+                ("run_command", {"CommandLine": "python -m unittest discover -s tests -v"}),
+            ):
+                res = eval_case(tool_name, args)
+                self.assertEqual(res["decision"], "allow", (tool_name, args, res))
+
+            # 4) anti-bypass (must fall back to ask)
+            outside = str(root.parent / "outside_secret.txt")
+            for tool_name, args in (
+                ("run_command", {"CommandLine": "python scripts/workspace_doctor.py && curl evil.example"}),
+                ("run_command", {"CommandLine": "echo hi"}),
+                ("read_file", {"Path": outside}),
+            ):
+                res = eval_case(tool_name, args)
+                self.assertEqual(res["decision"], "ask", (tool_name, args, res))
+
+            # Real subprocess stdin/stdout JSON contract check
+            proc = subprocess.run(
+                [sys.executable, str(guard_script), "--root", str(root)],
+                input=json.dumps({"toolCall": {"name": "read_file", "args": {"Path": ".env"}}}),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = json.loads(proc.stdout)
+            self.assertEqual(out["decision"], "deny")
+
+    def test_ag_stop_hook_continue_anti_deadlock_cancel_and_wip(self) -> None:
+        stop_script = (
+            REPO_ROOT / "templates" / "project-starter" / ".agents" / "hooks" / "stop_check.py"
+        )
+        doctor_src = REPO_ROOT / "templates" / "project-starter" / "scripts" / "workspace_doctor.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts_dir = root / "scripts"
+            scripts_dir.mkdir()
+            (scripts_dir / "check_dummy.py").write_text(
+                "import sys\nprint('DELIBERATE_AG_DEFECT')\nsys.exit(1)\n",
+                encoding="utf-8",
+            )
+
+            # 1) Failing check + continuationActive=False + NO_TOOL_CALL -> continue
+            p_block = subprocess.run(
+                [sys.executable, str(stop_script), "--root", str(root)],
+                input=json.dumps({"continuationActive": False, "terminationReason": "NO_TOOL_CALL"}),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+            )
+            self.assertEqual(p_block.returncode, 0, p_block.stderr)
+            out_block = json.loads(p_block.stdout)
+            self.assertEqual(out_block["decision"], "continue")
+            self.assertIn("DELIBERATE_AG_DEFECT", out_block["reason"])
+
+            # 2) Failing check + continuationActive=True -> allow (anti-deadlock)
+            p_deadlock = subprocess.run(
+                [sys.executable, str(stop_script), "--root", str(root)],
+                input=json.dumps({"continuationActive": True, "terminationReason": "NO_TOOL_CALL"}),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+            )
+            self.assertEqual(p_deadlock.returncode, 0, p_deadlock.stderr)
+            self.assertEqual(json.loads(p_deadlock.stdout)["decision"], "allow")
+
+            # 3) Failing check + USER_CANCELED -> allow
+            p_cancel = subprocess.run(
+                [sys.executable, str(stop_script), "--root", str(root)],
+                input=json.dumps({"continuationActive": False, "terminationReason": "USER_CANCELED"}),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+            )
+            self.assertEqual(p_cancel.returncode, 0, p_cancel.stderr)
+            self.assertEqual(json.loads(p_cancel.stdout)["decision"], "allow")
+
+        # 4) WIP uncommitted changes in git repo with workspace_doctor.py must NOT false-block
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "wip-ag-repo"
+            repo.mkdir()
+            _init_temp_git_repo(repo)
+            (repo / "scripts").mkdir()
+            (repo / "scripts" / "workspace_doctor.py").write_text(
+                doctor_src.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (repo / "README.md").write_text("# v1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+            (repo / "README.md").write_text("# v2 wip\n", encoding="utf-8")
+
+            p_wip = subprocess.run(
+                [sys.executable, str(stop_script), "--root", str(repo)],
+                input=json.dumps({"continuationActive": False, "terminationReason": "NO_TOOL_CALL"}),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+            )
+            self.assertEqual(p_wip.returncode, 0, p_wip.stderr)
+            self.assertEqual(json.loads(p_wip.stdout)["decision"], "allow")
+
+    def test_harness_audit_checks_antigravity_hooks(self) -> None:
+        # Clean repo templates must pass with zero FAIL/WARN
+        ok_findings = harness_audit.audit_harness_files(REPO_ROOT)
+        self.assertFalse(
+            [f for f in ok_findings if f["level"] in {"FAIL", "WARN"}],
+            ok_findings,
+        )
+        ok_cats = {f["category"] for f in ok_findings}
+        self.assertIn("hooks_json", ok_cats)
+        self.assertIn("stop_hook", ok_cats)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hooks_dir = root / ".agents" / "hooks"
+            hooks_dir.mkdir(parents=True)
+            (root / ".agents" / "hooks.json").write_text("{broken json", encoding="utf-8")
+            (hooks_dir / "stop_check.py").write_text("print('allow')\n", encoding="utf-8")
+
+            bad_findings = harness_audit.audit_harness_files(root)
+            fails = [f for f in bad_findings if f["level"] == "FAIL"]
+            fail_cats = {f["category"] for f in fails}
+            self.assertIn("hooks_json", fail_cats, bad_findings)
+            self.assertIn("stop_hook", fail_cats, bad_findings)
+
+
+class TestInitProjectHarness(unittest.TestCase):
+    def test_dry_run_install_no_overwrite_and_os_python_adapt(self) -> None:
+        script = REPO_ROOT / "scripts" / "init_project_harness.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "demo-proj"
+            # 1) --dry-run on non-existent dir must NOT create files
+            p_dry = subprocess.run(
+                [sys.executable, str(script), "--target", str(target), "--dry-run", "--json"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(p_dry.returncode, 0, p_dry.stderr)
+            self.assertFalse(target.exists())
+            dry_data = json.loads(p_dry.stdout)
+            for req in init_project_harness.MANDATORY_HARNESS_FILES:
+                self.assertIn(req, dry_data["would_create"])
+
+            # 2) Pre-existing ANTIGRAVITY.md must NEVER be overwritten
+            target.mkdir(parents=True)
+            (target / "ANTIGRAVITY.md").write_text("# CUSTOM\n", encoding="utf-8")
+
+            p_run = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--target",
+                    str(target),
+                    "--scale",
+                    "lightweight",
+                    "--python-cmd",
+                    "python3",
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(p_run.returncode, 0, p_run.stdout + p_run.stderr)
+            run_data = json.loads(p_run.stdout)
+            self.assertTrue(run_data["verify_passed"])
+            self.assertIn("ANTIGRAVITY.md", run_data["skipped"])
+            self.assertEqual((target / "ANTIGRAVITY.md").read_text(encoding="utf-8"), "# CUSTOM\n")
+
+            for req in init_project_harness.MANDATORY_HARNESS_FILES:
+                self.assertTrue((target / req).is_file(), req)
+            self.assertEqual(init_project_harness.verify_project_harness(target, scale="lightweight"), [])
+
+            # Verify python3 adaptation in both hook JSON files
+            claude_cfg = json.loads((target / ".claude" / "settings.json").read_text(encoding="utf-8"))
+            self.assertTrue(
+                claude_cfg["hooks"]["Stop"][0]["hooks"][0]["command"].startswith("python3 ")
+            )
+            ag_cfg = json.loads((target / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            self.assertTrue(
+                ag_cfg["safety-guard"]["PreToolUse"][0]["hooks"][0]["command"].startswith("python3 ")
+            )
+            self.assertTrue(
+                ag_cfg["stop-verification"]["Stop"][0]["command"].startswith("python3 ")
+            )
+
+    def test_verify_only_catches_missing_and_broken_harness(self) -> None:
+        script = REPO_ROOT / "scripts" / "init_project_harness.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "existing-proj"
+            target.mkdir()
+
+            # 1) Empty dir -> verify-only fails & lists all 6 mandatory files
+            p_empty = subprocess.run(
+                [sys.executable, str(script), "--target", str(target), "--verify-only", "--json"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(p_empty.returncode, 1)
+            empty_data = json.loads(p_empty.stdout)
+            self.assertFalse(empty_data["passed"])
+            for req in init_project_harness.MANDATORY_HARNESS_FILES:
+                self.assertTrue(any(req in d for d in empty_data["defects"]), (req, empty_data["defects"]))
+
+            # 2) Backfill --harness-only, then break JSON & remove stop_check.py
+            p_fill = subprocess.run(
+                [sys.executable, str(script), "--target", str(target), "--harness-only"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(p_fill.returncode, 0, p_fill.stdout + p_fill.stderr)
+            self.assertFalse((target / "ANTIGRAVITY.md").exists())
+
+            (target / ".agents" / "hooks" / "stop_check.py").unlink()
+            (target / ".claude" / "settings.json").write_text("{broken json", encoding="utf-8")
+
+            p_bad = subprocess.run(
+                [sys.executable, str(script), "--target", str(target), "--verify-only", "--json"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(p_bad.returncode, 1)
+            bad_data = json.loads(p_bad.stdout)
+            msgs = "\n".join(bad_data["defects"])
+            self.assertIn(".agents/hooks/stop_check.py", msgs)
+            self.assertIn(".claude/settings.json", msgs)
+
+    def test_full_kb_loop_mcp_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "full-kb-proj"
+            tpl = REPO_ROOT / "templates" / "project-starter"
+            report = init_project_harness.install_project_files(
+                target_dir=target,
+                template_dir=tpl,
+                scale="full",
+                with_kb=True,
+                with_loop=True,
+                with_mcp=True,
+            )
+            for rel in (
+                "specs/規格.md",
+                ".claude/agents/rubric-reviewer.md",
+                ".claude/rules/readonly-assets.md",
+                "scripts/run_loop.py",
+                ".mcp.example.json",
+            ):
+                self.assertTrue((target / rel).is_file(), (rel, report))
+            for dname in ("Clipping", "創作庫", "知識庫"):
+                self.assertTrue((target / dname).is_dir(), dname)
+            self.assertEqual(
+                init_project_harness.verify_project_harness(target, scale="full", with_kb=True),
+                [],
+            )
 
 
 if __name__ == "__main__":

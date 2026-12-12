@@ -24,7 +24,7 @@ description: >-
 | 階段 | 建議技能 | 核心產出與紅線 |
 | :--- | :--- | :--- |
 | **需求與驗收（Step 1–2）** | `rdq` | `specs/需求.md`＋是非可判定凍結版 `rubric.md`（禁用模糊形容詞） |
-| **初始化專案** | `init-project` | 本機 `~/Projects/` 或 `C:\Users\USER\Projects\`、SSOT 藍圖（≤ 200 行）、`handoff.md`、`workspace_doctor.py`、選配 `.claude/` 門禁、Google Drive 駕駛艙與 `--private` GitHub 庫 |
+| **初始化專案** | `init-project` | 本機 `~/Projects/` 或 `C:\Users\USER\Projects\`、SSOT 藍圖（≤ 200 行）、`handoff.md`、`workspace_doctor.py`、**必裝雙平台基礎 Harness 門禁（`.claude/`＋`.agents/hooks.json`）**、按需進階選配、Google Drive 駕駛艙與 `--private` GitHub 庫 |
 | **前例與文獻（Step 3）** | `paper-research` | 核實 URL＋頁碼來源、NotebookLM 跨文獻統整、Obsidian `Clipping/` 與 `知識庫/`（無來源不用） |
 | **開工接續** | `start-work` | 先跑 `workspace_doctor.py` 防呆 → `git fetch`（工作樹乾淨且純粹落後時自動安全 `git pull --ff-only`，分歧或有改動時禁止自動合併）→ 讀最新版藍圖／`handoff.md`／駕駛艙 → 拆開呈現失敗／受阻／未驗證項 |
 | **獨立驗收（Step 6）** | `rubric-grader` | 先跑檢核程式（Exit Code），再交乾淨視窗唯讀子代理依凍結 `rubric.md` 先列證據後評分（**不自評**） |

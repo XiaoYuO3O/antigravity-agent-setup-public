@@ -6,7 +6,7 @@
 - **Git 預設作者**：`<GITHUB_USERNAME>` / `<GIT_EMAIL>`
 - **新專案 GitHub 預設權限**：**私有（`--private`）**，公開前必先徵得使用者確認
 - **跨機設定庫（`chezmoi`，選用）**：`<DOTFILES_REPO_URL>`
-- **圖解呈現（對話不放 Mermaid）**：Claude Code 桌面版、Remote Control 與手機都不渲染 Mermaid 程式碼區塊（2026-12-10 使用者第二次回報）；對話中要畫圖，依 `visual-explain` 第四節改用各 Agent 對應視覺方式——**AntiGravity 專屬**可用內建 Google 生圖模型 **Nano Banana 3**（`image-generator`）產圖或 `generative_ui` 內嵌呈現；**Claude Code** 用內嵌視覺化（`mcp__visualize__show_widget`）或圖片檔（`SendUserFile`）；其他無 Nano Banana 3 之 Agent 依各自方式產圖或改純文字圖。Mermaid 只寫進會渲染的檔案（Obsidian、GitHub、`specs/規格.md`）。
+- **圖解呈現（對話不放 Mermaid）**：Claude Code 桌面版、Remote Control 與手機都不渲染 Mermaid 程式碼區塊（2026-12-10 使用者第二次回報）；對話中要畫圖，依 `visual-explain` 第四節改用各 Agent 對應視覺方式——**AntiGravity 專屬**：**強制**使用內建 Google 生圖模型 **Nano Banana 3**（`image-generator`）產圖並以 `read_file` 確認無亂碼（嚴禁改用 `generative_ui` 或純文字框線圖；若處於唯讀規劃模式須先 `exit_plan_mode` 再呼叫 `image-generator`）；**Claude Code** 用內嵌視覺化（`mcp__visualize__show_widget`）或圖片檔（`SendUserFile`）；其他無 Nano Banana 3 之 Agent 依各自方式產圖或改純文字圖。Mermaid 只寫進會渲染的檔案（Obsidian、GitHub、`specs/規格.md`）。
 - **Windows 路徑寫法防呆**：在 Python 程式碼（含 bash heredoc 內嵌的 Python）的字串裡寫 Windows 路徑，一律用正斜線（如 `C:/Users/<USER>/Projects`）或 raw string（`r"..."`）；反斜線會被當成跳脫字元，`\U` 開頭直接 `SyntaxError`（unicodeescape）。
 
 ## 跨平台 Obsidian Vault 路徑（依優先順序，選用）

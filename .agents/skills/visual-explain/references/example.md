@@ -1,7 +1,7 @@
 # 圖文解說 Few-shot 正例（`visual-explain` 按需參考）
 
 > 需要對齊版型或 Mermaid 寫法時再載入本檔；平時不佔常駐視窗。
-> 範例中的 Mermaid 只示範圖的結構與寫入檔案時的語法；在對話中要依 SKILL.md 第四節改成各 Agent 對應視覺方式（在 AntiGravity 可用內建 Nano Banana 3 產圖或 `generative_ui` 內嵌呈現；在 Claude Code 用內嵌視覺化或 `.svg` 圖片檔），不可直接貼 Mermaid 程式碼區塊。
+> 範例中的 Mermaid 只示範圖的結構與寫入檔案時的語法；在對話中要依 SKILL.md 第四節改成各 Agent 對應視覺方式（在 AntiGravity 強制使用內建 Nano Banana 3 `image-generator` 產圖並讀圖確認，嚴禁 `generative_ui` 或純文字圖；在 Claude Code 用內嵌視覺化或 `.svg` 圖片檔），不可直接貼 Mermaid 程式碼區塊。
 > 範例一是**輕量**（小對象，七段省略第 3、6 段，保留其餘五段），範例二是**重工**，範例三是**輕量的標準範本**（解釋整個 repo 的全貌，七段全寫；2026-12-10 使用者指定以它為範本）。三者都遵守 SKILL.md 第三節「圖示簡潔紅線」。
 
 ---
@@ -133,7 +133,7 @@ stateDiagram-v2
 比喻：小照像一間有規矩的諮詢櫃台——前台（網頁、樹莓派）收問題，櫃台主管（FastAPI 主程式）分派，查資料員（問答流程）只能照文件回答，警衛室（SOS V2）專管緊急通報，跑腿（背景 Worker）送通知與語音，全部紀錄放檔案櫃（PostgreSQL）。
 
 ### 2. 全貌圖 ＋ 你在哪裡
-（Claude Code 用內嵌視覺化＋`SendUserFile` 送 `.svg`；AntiGravity 用內建 Nano Banana 3 生圖或 `generative_ui`；8 個方塊、3 色分層：綠＝使用者端、紫＝後端、灰＝資料與外部）
+（Claude Code 用內嵌視覺化＋`SendUserFile` 送 `.svg`；AntiGravity 強制用內建 Nano Banana 3 `image-generator` 生圖；8 個方塊、3 色分層：綠＝使用者端、紫＝後端、灰＝資料與外部）
 圖下一句：樹莓派和網頁都只跟中間的主程式講話——**你的串接就是打通「樹莓派 → 主程式」那條線**。
 
 ### 3. 這個 Git 本身做了什麼

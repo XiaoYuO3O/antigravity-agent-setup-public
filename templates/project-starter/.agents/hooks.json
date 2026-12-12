@@ -1,0 +1,25 @@
+{
+  "safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|edit_file|write_file|view_file|replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/pre_tool_guard.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "stop-verification": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hooks/stop_check.py",
+        "timeout": 120
+      }
+    ]
+  }
+}

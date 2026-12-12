@@ -145,6 +145,70 @@ def audit_harness_files(project_dir: Path) -> List[Dict[str, Any]]:
                 "file": str(hp),
                 "message": "stop_check.py 具備 stop_hook_active 防死鎖與 Exit Code 2 攔截。",
             })
+
+    ag_hooks_candidates = [
+        project_dir / ".agents" / "hooks.json",
+        project_dir / "templates" / "project-starter" / ".agents" / "hooks.json",
+    ]
+    for ahp in ag_hooks_candidates:
+        if not ahp.exists():
+            continue
+        try:
+            data = json.loads(ahp.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            findings.append({
+                "level": "FAIL",
+                "category": "hooks_json",
+                "file": str(ahp),
+                "message": f"hooks.json 語法損毀：{exc}",
+            })
+            continue
+        if not isinstance(data, dict):
+            findings.append({
+                "level": "FAIL",
+                "category": "hooks_json",
+                "file": str(ahp),
+                "message": "hooks.json 根節點必須為 JSON 物件。",
+            })
+        else:
+            findings.append({
+                "level": "OK",
+                "category": "hooks_json",
+                "file": str(ahp),
+                "message": f"hooks.json 語法合法（已定義 {len(data)} 個 hook 群組）。",
+            })
+
+    ag_stop_candidates = [
+        project_dir / ".agents" / "hooks" / "stop_check.py",
+        project_dir / "templates" / "project-starter" / ".agents" / "hooks" / "stop_check.py",
+    ]
+    for ahp in ag_stop_candidates:
+        if not ahp.exists():
+            continue
+        code = ahp.read_text(encoding="utf-8", errors="replace")
+        has_guard = "continuationActive" in code
+        has_continue = bool(re.search(r"""["']continue["']""", code))
+        if not has_guard:
+            findings.append({
+                "level": "FAIL",
+                "category": "stop_hook",
+                "file": str(ahp),
+                "message": "AntiGravity stop_check.py 缺少 continuationActive 防死鎖檢查（高風險無限迴圈）。",
+            })
+        elif not has_continue:
+            findings.append({
+                "level": "WARN",
+                "category": "stop_hook",
+                "file": str(ahp),
+                "message": "AntiGravity stop_check.py 未偵測到 \"continue\" 攔截決策。",
+            })
+        else:
+            findings.append({
+                "level": "OK",
+                "category": "stop_hook",
+                "file": str(ahp),
+                "message": "AntiGravity stop_check.py 具備 continuationActive 防死鎖與 \"continue\" 攔截。",
+            })
     return findings
 
 
