@@ -46,7 +46,7 @@ description: >-
 > 細節、估算表、畫圖指令、資料模型與驗收範本見 `references/cloud-upload-decision.md`（需要時才載入）。
 1. **唯讀盤點**：登入帳號、帳號底下所有專案、付費方案、既有 Hosting 網站屬於哪個 App、既有安全規則（讀不到就記入 🧪 未驗證）。
 2. **實跑估算寫入數**：先跑一次真實流程拿到實際筆數，算出 A（只傳彙總）、C（彙總＋有上限樣本，例如最多 200 題錯題）、B（逐筆）三級的每次寫入數與 Spark 每天可跑次數；不憑空編數字。
-3. **用圖片給使用者看**：產出「上傳分級比較」「Firestore 主控台示意」「圖表頁示意」三張圖，**先用讀圖工具（Claude Code `Read`／AntiGravity `read_file`）確認字與數字無切斷或亂碼再送出**（不要只給 Mermaid，遠端與手機常不渲染）。**AntiGravity 專屬**可用內建 Google 生圖模型 **Nano Banana 3**（`image-generator`）製作圖形；Claude Code 與其他無 Nano Banana 3 的 Agent 畫直式 SVG 轉 2x PNG 並以對應方式傳送（Claude Code 用 `SendUserFile`，其餘附檔案路徑）。
+3. **用圖片給使用者看**：產出「上傳分級比較」「Firestore 主控台示意」「圖表頁示意」三張圖，**先用讀圖工具（Claude Code `Read`／AntiGravity `read_file`）確認字與數字無切斷或亂碼再送出**（不要只給 Mermaid，遠端與手機常不渲染）。**AntiGravity 專屬**可用內建 Google 生圖模型 **Nano Banana 3**（`image-generator`，達上限時依 `12-draw` Interactions API 階梯自動降級至 `Nano Banana 2.1 → Pro → 2 → 2 Lite`）製作圖形；Claude Code 與其他無 Nano Banana 3 的 Agent 畫直式 SVG 轉 2x PNG 並以對應方式傳送（Claude Code 用 `SendUserFile`，其餘附檔案路徑）。
 4. **一次問完四個決定**（互動提問工具：Claude Code `AskUserQuestion`／AntiGravity `ask_question`）：上傳分級、共用或新開專案、呈現方式（只看主控台／靜態圖表頁／要登入的圖表頁）、加選防護（寫入額度保護、本機先存再上傳、先修完既有缺陷）；回答含糊（例如「A、C」）時再追問一次是哪一種用法。
 5. **寫回規格**：有 `specs/需求.md` 的專案走 `rdq` 修訂並新增驗收條目（範本見參考檔第 6 節）；使用者確認 `status: confirmed` 前不建專案、不裝套件、不寫入。
 6. **預設架構**（使用者沒指定時）：`firebase-admin` 寫入、金鑰由使用者自行產生並放 repo 外、上傳程式隔離在單一模組、先存本機 JSON 再上傳並讀回比對、圖表頁用靜態快照且 `firestore.rules` 全部拒絕。

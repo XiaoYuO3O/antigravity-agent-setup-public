@@ -38,7 +38,7 @@ Spark 方案 Firestore 每日額度（2026-12 查證，**每個專案各自計�
 
 遠端（Remote Control）或手機介面常常不渲染 Mermaid，一律產出圖片檔傳給使用者：
 
-- **AntiGravity（專屬）**：優先運用內建 Google 生圖模型 **Nano Banana 3**（`image-generator`）製作以下三張示意圖存至 `outputs/`（須在 `.gitignore` 內），生成後必用 `read_file` 逐張確認實跑數字與中文標籤無亂碼／錯字，再呈現給使用者（若需精準排版亦可走下方 SVG→2x PNG 方案）。
+- **AntiGravity（專屬）**：優先運用內建 Google 生圖模型 **Nano Banana 3**（`image-generator`，達上限時依 `12-draw` Interactions API 階梯自動降級至 `Nano Banana 2.1 → Pro → 2 → 2 Lite`）製作以下三張示意圖存至 `outputs/`（須在 `.gitignore` 內），生成後必用 `read_file` 逐張確認實跑數字與中文標籤無亂碼／錯字，再呈現給使用者（若需精準排版亦可走下方 SVG→2x PNG 方案）。
 - **Claude Code／其他 Agent（無 Nano Banana 3）**：依以下 SVG 轉 2x PNG 步驟產出。
 
 1. 畫三張直式 SVG（寬 **760**、字級 ≥ **17px**），放專案 `outputs/`（必須在 `.gitignore` 內）：

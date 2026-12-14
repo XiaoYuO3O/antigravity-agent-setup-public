@@ -36,9 +36,9 @@ python3 scripts/sync_skills.py --local-only
 | 07 | `07-supabase` | Supabase 最小權限連接 |
 | 08 | `08-firebase` | Firebase 專案連接與上雲決策（上傳分級、專案歸屬、靜態圖表頁） |
 | 09 | `09-ollama` | 本機 Ollama |
-| 10 | `10-gemini` | Gemini API 安全設定 |
+| 10 | `10-gemini` | Gemini API 安全設定與 Interactions API 規範（禁用 `generate_content`） |
 | 11 | `11-workspace` | 跨平台工作區生命週期總覽（一桌三櫃 × 五層工程） |
-| 12 | `12-draw` | 生圖工作流（AntiGravity 專屬內建 Nano Banana 3；其他 Agent 依各自方式產圖） |
+| 12 | `12-draw` | 生圖工作流（AntiGravity 內建 Nano Banana 3 優先＋Interactions API 自動降級階梯） |
 | 13 | `13-chezmoi` | 安全同步設定 |
 | 14 | `14-stock-trading` | 股市全維度分析、點位設定與 K 線圖 |
 | 15 | `15-slides` | 全能簡報自動化製作與 `check_deck.py` 程式化品管 |
@@ -52,7 +52,7 @@ python3 scripts/sync_skills.py --local-only
 | W6 | `rubric-grader` | 獨立乾淨視窗唯讀審查官（先跑硬檢核、先列證據後評分、Loop 四道上限） |
 | W7 | `weekly-harness-review` | 每週規則與 Harness 體檢掃除（200 行藍圖、外來 Skill 資安、過時規則淘汰） |
 | W8 | `bootstrap-pc` | 跨平台新電腦一鍵建置與環境對齊 |
-| W9 | `visual-explain` | 個人圖文解說技能（輕量七段式：角色比喻＋全貌圖與 1–2 張輔助圖＋「跟你的關係」組成表＋三拍情境＋速查表；重工加四張圖；圖依 Agent 以 Nano Banana 3／內嵌視覺化／`.svg` 呈現，「請解釋」即觸發） |
+| W9 | `visual-explain` | 個人圖文解說技能（輕量七段式＋重工四張圖；圖依 Agent 以 Nano Banana 3／Interactions API 降級／內嵌視覺化／`.svg` 呈現，「請解釋」即觸發） |
 
 ## 五層工程範本與檢核工具
 
